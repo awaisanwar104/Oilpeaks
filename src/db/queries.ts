@@ -7,6 +7,8 @@ import {
   customers,
   vehicles,
   invoices,
+  invoiceItems,
+  expenses,
 } from "./schema";
 
 const SHOP_ID = "shop_cargeek";
@@ -131,4 +133,84 @@ export async function recentInvoices(limit = 20) {
     .where(eq(invoices.shopId, SHOP_ID))
     .orderBy(desc(invoices.createdAt))
     .limit(limit);
+}
+
+export async function getProducts() {
+  return db
+    .select()
+    .from(products)
+    .where(eq(products.shopId, SHOP_ID))
+    .orderBy(asc(products.kind), asc(products.name));
+}
+
+export async function getExpenses() {
+  return db
+    .select()
+    .from(expenses)
+    .where(eq(expenses.shopId, SHOP_ID))
+    .orderBy(desc(expenses.createdAt));
+}
+
+export async function getKhataCustomers() {
+  return db
+    .select({
+      id: customers.id,
+      name: customers.name,
+      mobile: customers.mobile,
+      khataBalance: customers.khataBalance,
+      plate: vehicles.plate,
+      make: vehicles.make,
+      model: vehicles.model,
+      lastServiceAt: vehicles.lastServiceAt,
+    })
+    .from(customers)
+    .leftJoin(vehicles, eq(vehicles.customerId, customers.id))
+    .where(eq(customers.shopId, SHOP_ID))
+    .orderBy(desc(customers.khataBalance));
+}
+
+export async function getAnalytics() {
+  const inv = await db
+    .select()
+    .from(invoices)
+    .where(eq(invoices.shopId, SHOP_ID))
+    .orderBy(desc(invoices.createdAt));
+
+  const totalSales = inv.reduce((s, i) => s + i.total, 0);
+  const totalCollected = inv.reduce((s, i) => s + i.amountReceived, 0);
+  const outstanding = inv.reduce((s, i) => s + i.remaining, 0);
+
+  const items = await db
+    .select({
+      productId: invoiceItems.productId,
+      name: invoiceItems.name,
+      qty: sql<number>`sum(${invoiceItems.quantity})`,
+      revenue: sql<number>`sum(${invoiceItems.amount})`,
+    })
+    .from(invoiceItems)
+    .innerJoin(invoices, eq(invoiceItems.invoiceId, invoices.id))
+    .where(eq(invoices.shopId, SHOP_ID))
+    .groupBy(invoiceItems.productId, invoiceItems.name)
+    .orderBy(sql`sum(${invoiceItems.amount}) desc`)
+    .limit(6);
+
+  const exp = await db
+    .select({ total: sql<number>`coalesce(sum(${expenses.amount}),0)` })
+    .from(expenses)
+    .where(eq(expenses.shopId, SHOP_ID));
+  const totalExpenses = Number(exp[0]?.total ?? 0);
+
+  return {
+    invoiceCount: inv.length,
+    totalSales,
+    totalCollected,
+    outstanding,
+    totalExpenses,
+    topProducts: items.map((i) => ({
+      name: i.name,
+      qty: Number(i.qty),
+      revenue: Number(i.revenue),
+    })),
+    recent: inv.slice(0, 8),
+  };
 }
