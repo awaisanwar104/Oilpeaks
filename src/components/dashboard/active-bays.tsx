@@ -1,8 +1,14 @@
 import { Car, Plus, ArrowRight } from "lucide-react";
 import { Card } from "@/components/ui/card";
-import { BAYS } from "@/lib/mock-data";
 
-export function ActiveBays() {
+export type BaySlot = {
+  label: string;
+  plate: string | null;
+  job?: string;
+  since?: string;
+};
+
+export function ActiveBays({ bays }: { bays: BaySlot[] }) {
   return (
     <Card className="p-5">
       <div className="mb-4 flex items-center justify-between">
@@ -14,11 +20,11 @@ export function ActiveBays() {
         </button>
       </div>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        {BAYS.map((bay) => {
+        {bays.map((bay, i) => {
           const busy = Boolean(bay.plate);
           return (
             <div
-              key={bay.id}
+              key={i}
               className={
                 busy
                   ? "rounded-xl border border-[var(--color-brand-100)] bg-[var(--color-brand-50)]/60 p-3.5"
@@ -44,7 +50,8 @@ export function ActiveBays() {
                     {bay.plate}
                   </div>
                   <div className="mt-0.5 text-xs text-[var(--color-ink-faint)]">
-                    {bay.job} · {bay.since}
+                    {bay.job}
+                    {bay.since ? ` · ${bay.since}` : ""}
                   </div>
                 </>
               ) : (

@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   Search,
   Plus,
@@ -23,13 +24,12 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { cn, pkr, num } from "@/lib/utils";
 import {
-  CATALOG,
   CATEGORIES,
-  POS_CUSTOMERS,
   type CatalogItem,
   type CatalogKind,
   type PosCustomer,
 } from "@/lib/pos-data";
+import { createInvoice } from "@/app/pos/actions";
 
 type Line = { item: CatalogItem; qty: number };
 
@@ -41,7 +41,13 @@ const kindIcon: Record<CatalogKind, React.ElementType> = {
   accessory: Package,
 };
 
-export function PosTerminal() {
+export function PosTerminal({
+  catalog,
+  customers,
+}: {
+  catalog: CatalogItem[];
+  customers: PosCustomer[];
+}) {
   const [customer, setCustomer] = useState<PosCustomer | null>(null);
   const [custQuery, setCustQuery] = useState("");
   const [cat, setCat] = useState<CatalogKind | "all">("all");
@@ -51,23 +57,26 @@ export function PosTerminal() {
   const [payment, setPayment] = useState<"cash" | "khata">("cash");
   const [received, setReceived] = useState<number | "">("");
   const [done, setDone] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const router = useRouter();
 
   const items = useMemo(() => {
-    return CATALOG.filter((i) => cat === "all" || i.kind === cat).filter((i) =>
+    return catalog.filter((i) => cat === "all" || i.kind === cat).filter((i) =>
       i.name.toLowerCase().includes(search.toLowerCase()),
     );
-  }, [cat, search]);
+  }, [catalog, cat, search]);
 
   const custMatches = useMemo(() => {
     const q = custQuery.trim().toLowerCase();
     if (!q) return [];
-    return POS_CUSTOMERS.filter(
+    return customers.filter(
       (c) =>
         c.name.toLowerCase().includes(q) ||
         c.plate.toLowerCase().includes(q) ||
         c.mobile.replace(/-/g, "").includes(q.replace(/-/g, "")),
     ).slice(0, 4);
-  }, [custQuery]);
+  }, [customers, custQuery]);
 
   const subtotal = cart.reduce((s, l) => s + l.item.price * l.qty, 0);
   const total = Math.max(0, subtotal - discount);
@@ -101,10 +110,27 @@ export function PosTerminal() {
     setCustomer(null);
     setCustQuery("");
     setDone(null);
+    router.refresh();
   }
-  function complete() {
-    const n = "INV-" + Math.floor(10000 + Math.random() * 90000);
-    setDone(n);
+  async function complete() {
+    setSaving(true);
+    setError(null);
+    const res = await createInvoice({
+      customerId: customer?.id ?? null,
+      customerName: customer?.name ?? null,
+      items: cart.map((l) => ({
+        productId: l.item.id,
+        name: l.item.name,
+        price: l.item.price,
+        quantity: l.qty,
+      })),
+      discount,
+      paymentType: payment,
+      amountReceived: recNum,
+    });
+    setSaving(false);
+    if (res.ok && res.number) setDone(res.number);
+    else setError(res.error ?? "Could not save invoice");
   }
 
   return (
@@ -426,12 +452,17 @@ export function PosTerminal() {
 
             <Button
               onClick={complete}
-              disabled={cart.length === 0}
+              disabled={cart.length === 0 || saving}
               className="mt-4 w-full"
             >
               <MessageCircle className="size-4" />
-              Complete &amp; Send on WhatsApp
+              {saving ? "Saving…" : "Complete & Send on WhatsApp"}
             </Button>
+            {error && (
+              <p className="mt-2 text-center text-xs text-[var(--color-danger)]">
+                {error}
+              </p>
+            )}
           </div>
         </Card>
       </div>

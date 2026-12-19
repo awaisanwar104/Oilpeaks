@@ -1,9 +1,14 @@
 import { Wallet, ArrowRight, Users } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { pkr } from "@/lib/utils";
-import { KHATA } from "@/lib/mock-data";
 
-export function KhataPayments() {
+export type KhataSummary = {
+  collected: number;
+  credit: number;
+  pendingAccounts: number;
+};
+
+export function KhataPayments({ data }: { data: KhataSummary }) {
   return (
     <Card className="p-5">
       <div className="flex items-center justify-between">
@@ -19,7 +24,7 @@ export function KhataPayments() {
             <Wallet className="size-3.5" /> Collected
           </div>
           <div className="mt-1.5 text-lg font-semibold tnum text-[var(--color-ink)]">
-            {pkr(KHATA.collected)}
+            {pkr(data.collected)}
           </div>
         </div>
         <div className="rounded-xl border border-[var(--color-warning-soft)] bg-[var(--color-warning-soft)] p-3.5">
@@ -27,14 +32,14 @@ export function KhataPayments() {
             <Users className="size-3.5" /> Credit (Khata)
           </div>
           <div className="mt-1.5 text-lg font-semibold tnum text-[var(--color-ink)]">
-            {pkr(KHATA.credit)}
+            {pkr(data.credit)}
           </div>
         </div>
       </div>
 
       <div className="mt-4 flex items-center justify-between border-t border-[var(--color-line)] pt-3.5">
         <span className="text-xs text-[var(--color-ink-soft)]">
-          {KHATA.pendingAccounts} fleet accounts pending
+          {data.pendingAccounts} fleet accounts pending
         </span>
         <button className="inline-flex items-center gap-1 text-[13px] font-medium text-[var(--color-brand-600)] hover:text-[var(--color-brand-700)]">
           View Khata <ArrowRight className="size-3.5" />

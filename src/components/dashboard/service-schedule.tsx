@@ -4,7 +4,7 @@ import { useState } from "react";
 import { MessageCircle, Clock, AlertCircle, ArrowRight } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
-import { SCHEDULE, type ScheduleRow } from "@/lib/mock-data";
+import { type ScheduleRow } from "@/lib/mock-data";
 
 const TABS = [
   { key: "all", label: "All" },
@@ -46,10 +46,9 @@ function StatusPill({ row }: { row: ScheduleRow }) {
   );
 }
 
-export function ServiceSchedule() {
+export function ServiceSchedule({ data }: { data: ScheduleRow[] }) {
   const [tab, setTab] = useState<TabKey>("all");
-  const rows =
-    tab === "all" ? SCHEDULE : SCHEDULE.filter((r) => r.group === tab);
+  const rows = tab === "all" ? data : data.filter((r) => r.group === tab);
 
   return (
     <Card>
@@ -77,7 +76,7 @@ export function ServiceSchedule() {
               {t.label}
               {t.key === "all" && (
                 <span className="ml-1 text-[var(--color-ink-faint)]">
-                  ({SCHEDULE.length})
+                  ({data.length})
                 </span>
               )}
             </button>
@@ -155,7 +154,7 @@ export function ServiceSchedule() {
 
       <div className="flex items-center justify-between px-5 py-3">
         <span className="text-xs text-[var(--color-ink-faint)]">
-          Showing {rows.length} of {SCHEDULE.length}
+          Showing {rows.length} of {data.length}
         </span>
         <button className="inline-flex items-center gap-1 text-[13px] font-medium text-[var(--color-brand-600)] hover:text-[var(--color-brand-700)]">
           View all reminders <ArrowRight className="size-3.5" />
