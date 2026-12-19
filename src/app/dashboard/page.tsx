@@ -1,14 +1,26 @@
+import { KpiCards } from "@/components/dashboard/kpi-cards";
+import { ActiveBays } from "@/components/dashboard/active-bays";
+import { ServiceSchedule } from "@/components/dashboard/service-schedule";
+import { LowStockWatch } from "@/components/dashboard/low-stock-watch";
+import { KhataPayments } from "@/components/dashboard/khata-payments";
+
 export default function DashboardPage() {
   return (
-    <div className="grid min-h-[60vh] place-items-center">
-      <div className="text-center">
-        <h2 className="text-lg font-semibold tracking-tight text-[var(--color-ink)]">
-          Shop Overview
-        </h2>
-        <p className="mt-1.5 text-sm text-[var(--color-ink-soft)]">
-          The dashboard is built in Part 2 — KPIs, active bays, service
-          schedule, low-stock watch and Khata.
-        </p>
+    <div className="space-y-5">
+      <KpiCards />
+
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
+        {/* Main column */}
+        <div className="space-y-5 xl:col-span-2">
+          <ActiveBays />
+          <ServiceSchedule />
+        </div>
+
+        {/* Right rail */}
+        <div className="space-y-5">
+          <LowStockWatch />
+          <KhataPayments />
+        </div>
       </div>
     </div>
   );
