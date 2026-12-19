@@ -1,24 +1,36 @@
 import "server-only";
-import { createClient } from "@libsql/client";
-import { drizzle } from "drizzle-orm/libsql";
+import { drizzle as drizzleNeon } from "drizzle-orm/neon-http";
+import type { NeonHttpDatabase } from "drizzle-orm/neon-http";
+import { neon } from "@neondatabase/serverless";
 import * as schema from "./schema";
 
 /*
-  One libSQL client for the whole app.
-  - Local / build: a file database (file:./data/oilpeaks.db).
-  - Production (Netlify): a hosted Turso database via env vars.
-  Set TURSO_DATABASE_URL (and TURSO_AUTH_TOKEN) in the deploy env.
+  One database client for the whole app.
+  - Production (Netlify + Neon): set DATABASE_URL (Netlify DB also exposes
+    NETLIFY_DATABASE_URL). Uses the Neon serverless HTTP driver.
+  - Local dev: no URL -> an in-process Postgres (PGlite) persisted to ./data/pg,
+    so you can migrate, seed and run the app with no database server.
 */
-const url = process.env.TURSO_DATABASE_URL ?? "file:./data/oilpeaks.db";
-const authToken = process.env.TURSO_AUTH_TOKEN;
+const url =
+  process.env.DATABASE_URL ?? process.env.NETLIFY_DATABASE_URL ?? "";
 
-const globalForDb = globalThis as unknown as {
-  __libsql?: ReturnType<typeof createClient>;
-};
+type DB = NeonHttpDatabase<typeof schema>;
 
-const client =
-  globalForDb.__libsql ?? createClient({ url, authToken });
-if (process.env.NODE_ENV !== "production") globalForDb.__libsql = client;
+const globalForDb = globalThis as unknown as { __db?: DB };
 
-export const db = drizzle(client, { schema });
+function create(): DB {
+  if (url) {
+    return drizzleNeon(neon(url), { schema });
+  }
+  // Local only. PGlite is required lazily so production never loads the WASM.
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { PGlite } = require("@electric-sql/pglite");
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { drizzle } = require("drizzle-orm/pglite");
+  return drizzle(new PGlite("./data/pg"), { schema }) as unknown as DB;
+}
+
+export const db: DB = globalForDb.__db ?? create();
+if (process.env.NODE_ENV !== "production") globalForDb.__db = db;
+
 export { schema };

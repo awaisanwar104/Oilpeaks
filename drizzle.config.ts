@@ -3,9 +3,11 @@ import type { Config } from "drizzle-kit";
 export default {
   schema: "./src/db/schema.ts",
   out: "./drizzle",
-  dialect: "turso",
+  dialect: "postgresql",
   dbCredentials: {
-    url: process.env.TURSO_DATABASE_URL ?? "file:./data/oilpeaks.db",
-    authToken: process.env.TURSO_AUTH_TOKEN,
+    url:
+      process.env.DATABASE_URL ??
+      process.env.NETLIFY_DATABASE_URL ??
+      "postgres://localhost:5432/oilpeaks",
   },
 } satisfies Config;

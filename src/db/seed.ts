@@ -1,19 +1,29 @@
-import { createClient } from "@libsql/client";
-import { drizzle } from "drizzle-orm/libsql";
+import type { NeonHttpDatabase } from "drizzle-orm/neon-http";
 import * as schema from "./schema";
 
-const url = process.env.TURSO_DATABASE_URL ?? "file:./data/oilpeaks.db";
-const authToken = process.env.TURSO_AUTH_TOKEN;
-
+const url =
+  process.env.DATABASE_URL ?? process.env.NETLIFY_DATABASE_URL ?? "";
 const SHOP_ID = "shop_cargeek";
 
 function daysFromNow(d: number) {
   return new Date(Date.now() + d * 86400_000);
 }
 
+async function getDb(): Promise<NeonHttpDatabase<typeof schema>> {
+  if (url) {
+    const { neon } = await import("@neondatabase/serverless");
+    const { drizzle } = await import("drizzle-orm/neon-http");
+    return drizzle(neon(url), { schema });
+  }
+  const { PGlite } = await import("@electric-sql/pglite");
+  const { drizzle } = await import("drizzle-orm/pglite");
+  return drizzle(new PGlite("./data/pg"), {
+    schema,
+  }) as unknown as NeonHttpDatabase<typeof schema>;
+}
+
 async function main() {
-  const client = createClient({ url, authToken });
-  const db = drizzle(client, { schema });
+  const db = await getDb();
 
   // wipe (child → parent) so seed is idempotent
   await db.delete(schema.invoiceItems);
@@ -40,7 +50,6 @@ async function main() {
     role: "manager",
   });
 
-  // ---- Products (with real stock levels) ----
   await db.insert(schema.products).values([
     { id: "o1", shopId: SHOP_ID, name: "Shell Helix Ultra 5W-30", pack: "4L", kind: "oil", price: 8500, cost: 6400, stock: 3, minStock: 10 },
     { id: "o2", shopId: SHOP_ID, name: "ZIC X7 0W-40", pack: "4L", kind: "oil", price: 7200, cost: 5300, stock: 5, minStock: 12 },
@@ -50,19 +59,18 @@ async function main() {
     { id: "f1", shopId: SHOP_ID, name: "Toyota Genuine Oil Filter", pack: "90915-YZZE1", kind: "filter", price: 1200, cost: 700, stock: 4, minStock: 15 },
     { id: "f2", shopId: SHOP_ID, name: "K&N Air Filter 33-2304", pack: "Single", kind: "filter", price: 3500, cost: 2400, stock: 2, minStock: 8 },
     { id: "f3", shopId: SHOP_ID, name: "Honda Cabin Filter", pack: "Single", kind: "filter", price: 1800, cost: 1100, stock: 17, minStock: 6 },
-    { id: "s1", shopId: SHOP_ID, name: "Oil Change Labour", kind: "service", isService: true, price: 500, stock: 0, minStock: 0 },
-    { id: "s2", shopId: SHOP_ID, name: "Engine Flush", kind: "service", isService: true, price: 900, stock: 0, minStock: 0 },
-    { id: "s3", shopId: SHOP_ID, name: "AC Gas Refill", kind: "service", isService: true, price: 2500, stock: 0, minStock: 0 },
-    { id: "s4", shopId: SHOP_ID, name: "Tyre Rotation", kind: "service", isService: true, price: 800, stock: 0, minStock: 0 },
-    { id: "s5", shopId: SHOP_ID, name: "Wheel Balancing", kind: "service", isService: true, price: 1200, stock: 0, minStock: 0 },
-    { id: "w1", shopId: SHOP_ID, name: "Full Wash & Lube", kind: "wash", isService: true, price: 1500, stock: 0, minStock: 0 },
-    { id: "w2", shopId: SHOP_ID, name: "Interior Detailing", kind: "wash", isService: true, price: 3500, stock: 0, minStock: 0 },
-    { id: "w3", shopId: SHOP_ID, name: "Underbody Wash", kind: "wash", isService: true, price: 1000, stock: 0, minStock: 0 },
+    { id: "s1", shopId: SHOP_ID, name: "Oil Change Labour", kind: "service", isService: true, price: 500 },
+    { id: "s2", shopId: SHOP_ID, name: "Engine Flush", kind: "service", isService: true, price: 900 },
+    { id: "s3", shopId: SHOP_ID, name: "AC Gas Refill", kind: "service", isService: true, price: 2500 },
+    { id: "s4", shopId: SHOP_ID, name: "Tyre Rotation", kind: "service", isService: true, price: 800 },
+    { id: "s5", shopId: SHOP_ID, name: "Wheel Balancing", kind: "service", isService: true, price: 1200 },
+    { id: "w1", shopId: SHOP_ID, name: "Full Wash & Lube", kind: "wash", isService: true, price: 1500 },
+    { id: "w2", shopId: SHOP_ID, name: "Interior Detailing", kind: "wash", isService: true, price: 3500 },
+    { id: "w3", shopId: SHOP_ID, name: "Underbody Wash", kind: "wash", isService: true, price: 1000 },
     { id: "a1", shopId: SHOP_ID, name: "Bosch Wiper Blade", pack: "Pair", kind: "accessory", price: 1500, cost: 900, stock: 12, minStock: 5 },
     { id: "a2", shopId: SHOP_ID, name: "Coolant Top-up", pack: "1L", kind: "accessory", price: 700, cost: 400, stock: 20, minStock: 6 },
   ]);
 
-  // ---- Customers + vehicles ----
   const custs = [
     { id: "c1", name: "Abid Abdullah", mobile: "0320-5630222", khata: 0, plate: "LEA-2048", make: "Toyota", model: "Corolla GLi", oil: "Shell Helix 5W-30", next: 59, last: -30 },
     { id: "c2", name: "Maj Tariq Malik", mobile: "0333-6841795", khata: 8500, plate: "ICT-882", make: "Honda", model: "Civic RS", oil: "Mobil 1 0W-20", next: 3, last: -108 },
@@ -80,7 +88,6 @@ async function main() {
     });
   }
 
-  // ---- A few expenses ----
   await db.insert(schema.expenses).values([
     { id: "e1", shopId: SHOP_ID, category: "Rent", amount: 45000, note: "Shop rent" },
     { id: "e2", shopId: SHOP_ID, category: "Utilities", amount: 12000, note: "Electricity" },
@@ -88,10 +95,11 @@ async function main() {
   ]);
 
   console.log("✓ seeded shop, 18 products, 4 customers/vehicles, expenses");
-  client.close();
 }
 
-main().catch((e) => {
-  console.error(e);
-  process.exit(1);
-});
+main()
+  .then(() => process.exit(0))
+  .catch((e) => {
+    console.error(e);
+    process.exit(1);
+  });

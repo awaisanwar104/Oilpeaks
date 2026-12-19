@@ -1,32 +1,37 @@
 # Oilpeaks
 
 Modern cloud POS for oil-change, lube, tyre and car-wash shops.
-Built with **Next.js 16, React 19, Tailwind CSS 4, Drizzle ORM + libSQL/Turso**.
+Built with **Next.js 16, React 19, Tailwind CSS 4, Drizzle ORM + Postgres (Neon)**.
 
 ## Local development
 
 ```bash
 npm install
-npm run db:setup   # create + seed the local SQLite file (data/oilpeaks.db)
+npm run db:setup   # create + seed a local Postgres (PGlite, ./data/pg)
 npm run dev
 ```
 
+No database server needed locally — PGlite runs Postgres in-process.
+
 ## Database
 
-Drizzle ORM over libSQL. Locally it uses a file DB; in production it uses a
-hosted **Turso** database so it works on serverless (Netlify).
+Drizzle ORM over Postgres. Locally it uses PGlite; in production it uses
+**Neon** (via Netlify DB) through the serverless HTTP driver.
 
 ```bash
 npm run db:generate   # regenerate migrations after editing src/db/schema.ts
-npm run db:migrate    # apply migrations
+npm run db:migrate    # apply migrations (local, or Neon if DATABASE_URL set)
 npm run db:seed       # load sample shop/products/customers
 ```
 
-## Deploy to Netlify
+## Deploy to Netlify (Neon)
 
-1. Create a free Turso database and copy its URL + auth token (see `.env.example`).
-2. In Netlify → Site settings → Environment variables, add
-   `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`.
-3. Point those same vars at Turso locally and run `npm run db:setup` once to
-   create and seed the production schema.
-4. Push — Netlify builds with `@netlify/plugin-nextjs`.
+1. In Netlify, add **Netlify DB** (Neon) to the site — it injects
+   `NETLIFY_DATABASE_URL` automatically.
+2. Create the schema + sample data: open the **Neon SQL Editor** and run the
+   contents of [`deploy/neon-setup.sql`](deploy/neon-setup.sql).
+   (Or locally: `DATABASE_URL="<neon-url>" npm run db:setup`.)
+3. Push / merge — Netlify builds with `@netlify/plugin-nextjs`.
+
+`/dashboard` and `/pos` are server-rendered on demand and read the database at
+request time.

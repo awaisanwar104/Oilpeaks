@@ -75,7 +75,7 @@ export async function createInvoice(
         .update(products)
         .set({ stock: sql`${products.stock} - ${it.quantity}` })
         .where(
-          sql`${products.id} = ${it.productId} AND ${products.isService} = 0`,
+          sql`${products.id} = ${it.productId} AND ${products.isService} = false`,
         );
     }
 

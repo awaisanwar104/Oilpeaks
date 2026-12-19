@@ -1,19 +1,28 @@
-import { createClient } from "@libsql/client";
-import { drizzle } from "drizzle-orm/libsql";
-import { migrate } from "drizzle-orm/libsql/migrator";
-
-const url = process.env.TURSO_DATABASE_URL ?? "file:./data/oilpeaks.db";
-const authToken = process.env.TURSO_AUTH_TOKEN;
+/* Apply Drizzle migrations to Neon (if DATABASE_URL set) or local PGlite. */
+const url =
+  process.env.DATABASE_URL ?? process.env.NETLIFY_DATABASE_URL ?? "";
 
 async function main() {
-  const client = createClient({ url, authToken });
-  const db = drizzle(client);
-  await migrate(db, { migrationsFolder: "./drizzle" });
-  console.log("✓ migrations applied to", url.startsWith("file:") ? url : "(remote Turso)");
-  client.close();
+  if (url) {
+    const { neon } = await import("@neondatabase/serverless");
+    const { drizzle } = await import("drizzle-orm/neon-http");
+    const { migrate } = await import("drizzle-orm/neon-http/migrator");
+    const db = drizzle(neon(url));
+    await migrate(db, { migrationsFolder: "./drizzle" });
+    console.log("✓ migrations applied to Neon");
+  } else {
+    const { PGlite } = await import("@electric-sql/pglite");
+    const { drizzle } = await import("drizzle-orm/pglite");
+    const { migrate } = await import("drizzle-orm/pglite/migrator");
+    const db = drizzle(new PGlite("./data/pg"));
+    await migrate(db, { migrationsFolder: "./drizzle" });
+    console.log("✓ migrations applied to local PGlite (./data/pg)");
+  }
 }
 
-main().catch((e) => {
-  console.error(e);
-  process.exit(1);
-});
+main()
+  .then(() => process.exit(0))
+  .catch((e) => {
+    console.error(e);
+    process.exit(1);
+  });

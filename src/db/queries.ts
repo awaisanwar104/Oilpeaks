@@ -97,12 +97,16 @@ export async function getDashboard() {
     (v) => v.nextServiceAt && v.nextServiceAt.getTime() <= weekAhead,
   ).length;
 
-  const pendingKhata = (
-    await db
-      .select({ c: sql<number>`count(*)` })
-      .from(customers)
-      .where(and(eq(customers.shopId, SHOP_ID), sql`${customers.khataBalance} > 0`))
-  )[0].c;
+  const pendingKhata = Number(
+    (
+      await db
+        .select({ c: sql<number>`count(*)` })
+        .from(customers)
+        .where(
+          and(eq(customers.shopId, SHOP_ID), sql`${customers.khataBalance} > 0`),
+        )
+    )[0].c,
+  );
 
   return {
     kpis: {
