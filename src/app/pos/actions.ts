@@ -1,0 +1,98 @@
+"use server";
+
+import { randomUUID } from "crypto";
+import { eq, sql } from "drizzle-orm";
+import { revalidatePath } from "next/cache";
+import { db } from "@/db";
+import { invoices, invoiceItems, products, customers } from "@/db/schema";
+
+const SHOP_ID = "shop_cargeek";
+
+export type NewInvoiceInput = {
+  customerId: string | null;
+  customerName: string | null;
+  items: { productId: string; name: string; price: number; quantity: number }[];
+  discount: number;
+  paymentType: "cash" | "khata";
+  amountReceived: number;
+};
+
+export type NewInvoiceResult = {
+  ok: boolean;
+  number?: string;
+  total?: number;
+  remaining?: number;
+  error?: string;
+};
+
+export async function createInvoice(
+  input: NewInvoiceInput,
+): Promise<NewInvoiceResult> {
+  try {
+    if (!input.items.length) return { ok: false, error: "No items" };
+
+    const subtotal = input.items.reduce(
+      (s, i) => s + i.price * i.quantity,
+      0,
+    );
+    const discount = Math.max(0, input.discount || 0);
+    const total = Math.max(0, subtotal - discount);
+    const received =
+      input.paymentType === "khata"
+        ? Math.max(0, Math.min(input.amountReceived || 0, total))
+        : total;
+    const remaining = Math.max(0, total - received);
+
+    const id = randomUUID();
+    const number = "INV-" + Math.floor(10000 + Math.random() * 90000);
+
+    await db.insert(invoices).values({
+      id,
+      shopId: SHOP_ID,
+      number,
+      customerId: input.customerId ?? null,
+      customerName: input.customerName ?? "Walk-in",
+      subtotal,
+      discount,
+      total,
+      paymentType: input.paymentType,
+      amountReceived: received,
+      remaining,
+    });
+
+    for (const it of input.items) {
+      await db.insert(invoiceItems).values({
+        id: randomUUID(),
+        invoiceId: id,
+        productId: it.productId,
+        name: it.name,
+        price: it.price,
+        quantity: it.quantity,
+        amount: it.price * it.quantity,
+      });
+      // decrement stock for physical products
+      await db
+        .update(products)
+        .set({ stock: sql`${products.stock} - ${it.quantity}` })
+        .where(
+          sql`${products.id} = ${it.productId} AND ${products.isService} = false`,
+        );
+    }
+
+    // add unpaid remainder to the customer's Khata
+    if (remaining > 0 && input.customerId) {
+      await db
+        .update(customers)
+        .set({ khataBalance: sql`${customers.khataBalance} + ${remaining}` })
+        .where(eq(customers.id, input.customerId));
+    }
+
+    revalidatePath("/dashboard");
+    revalidatePath("/products");
+    revalidatePath("/pos");
+
+    return { ok: true, number, total, remaining };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Failed" };
+  }
+}

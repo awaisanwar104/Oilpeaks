@@ -1,0 +1,506 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  Search,
+  Plus,
+  Minus,
+  Trash2,
+  X,
+  Car,
+  UserPlus,
+  Wallet,
+  NotebookPen,
+  MessageCircle,
+  Check,
+  Droplet,
+  Filter as FilterIcon,
+  Wrench,
+  SprayCan,
+  Package,
+} from "lucide-react";
+import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { cn, pkr, num } from "@/lib/utils";
+import {
+  CATEGORIES,
+  type CatalogItem,
+  type CatalogKind,
+  type PosCustomer,
+} from "@/lib/pos-data";
+import { createInvoice } from "@/app/pos/actions";
+
+type Line = { item: CatalogItem; qty: number };
+
+const kindIcon: Record<CatalogKind, React.ElementType> = {
+  oil: Droplet,
+  filter: FilterIcon,
+  service: Wrench,
+  wash: SprayCan,
+  accessory: Package,
+};
+
+export function PosTerminal({
+  catalog,
+  customers,
+}: {
+  catalog: CatalogItem[];
+  customers: PosCustomer[];
+}) {
+  const [customer, setCustomer] = useState<PosCustomer | null>(null);
+  const [custQuery, setCustQuery] = useState("");
+  const [cat, setCat] = useState<CatalogKind | "all">("all");
+  const [search, setSearch] = useState("");
+  const [cart, setCart] = useState<Line[]>([]);
+  const [discount, setDiscount] = useState(0);
+  const [payment, setPayment] = useState<"cash" | "khata">("cash");
+  const [received, setReceived] = useState<number | "">("");
+  const [done, setDone] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const router = useRouter();
+
+  const items = useMemo(() => {
+    return catalog.filter((i) => cat === "all" || i.kind === cat).filter((i) =>
+      i.name.toLowerCase().includes(search.toLowerCase()),
+    );
+  }, [catalog, cat, search]);
+
+  const custMatches = useMemo(() => {
+    const q = custQuery.trim().toLowerCase();
+    if (!q) return [];
+    return customers.filter(
+      (c) =>
+        c.name.toLowerCase().includes(q) ||
+        c.plate.toLowerCase().includes(q) ||
+        c.mobile.replace(/-/g, "").includes(q.replace(/-/g, "")),
+    ).slice(0, 4);
+  }, [customers, custQuery]);
+
+  const subtotal = cart.reduce((s, l) => s + l.item.price * l.qty, 0);
+  const total = Math.max(0, subtotal - discount);
+  const recNum = received === "" ? total : Number(received);
+  const remaining = payment === "khata" ? Math.max(0, total - recNum) : 0;
+
+  function add(item: CatalogItem) {
+    setCart((c) => {
+      const i = c.findIndex((l) => l.item.id === item.id);
+      if (i === -1) return [...c, { item, qty: 1 }];
+      const next = [...c];
+      next[i] = { ...next[i], qty: next[i].qty + 1 };
+      return next;
+    });
+  }
+  function setQty(id: string, delta: number) {
+    setCart((c) =>
+      c
+        .map((l) => (l.item.id === id ? { ...l, qty: l.qty + delta } : l))
+        .filter((l) => l.qty > 0),
+    );
+  }
+  function remove(id: string) {
+    setCart((c) => c.filter((l) => l.item.id !== id));
+  }
+  function reset() {
+    setCart([]);
+    setDiscount(0);
+    setPayment("cash");
+    setReceived("");
+    setCustomer(null);
+    setCustQuery("");
+    setDone(null);
+    router.refresh();
+  }
+  async function complete() {
+    setSaving(true);
+    setError(null);
+    const res = await createInvoice({
+      customerId: customer?.id ?? null,
+      customerName: customer?.name ?? null,
+      items: cart.map((l) => ({
+        productId: l.item.id,
+        name: l.item.name,
+        price: l.item.price,
+        quantity: l.qty,
+      })),
+      discount,
+      paymentType: payment,
+      amountReceived: recNum,
+    });
+    setSaving(false);
+    if (res.ok && res.number) setDone(res.number);
+    else setError(res.error ?? "Could not save invoice");
+  }
+
+  return (
+    <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+      {/* LEFT: customer + catalog */}
+      <div className="space-y-5 lg:col-span-2">
+        {/* Customer & vehicle */}
+        <Card className="p-5">
+          <div className="mb-3 flex items-center justify-between">
+            <h3 className="text-[15px] font-semibold tracking-tight text-[var(--color-ink)]">
+              Customer &amp; Vehicle
+            </h3>
+            {customer && (
+              <button
+                onClick={() => {
+                  setCustomer(null);
+                  setCustQuery("");
+                }}
+                className="inline-flex items-center gap-1 text-xs font-medium text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
+              >
+                <X className="size-3.5" /> Clear
+              </button>
+            )}
+          </div>
+
+          {customer ? (
+            <div className="flex items-center gap-3 rounded-xl border border-[var(--color-brand-100)] bg-[var(--color-brand-50)]/60 p-3.5">
+              <span className="grid size-11 place-items-center rounded-full bg-[var(--color-brand-100)] text-sm font-semibold text-[var(--color-brand-700)]">
+                {customer.name
+                  .split(" ")
+                  .slice(0, 2)
+                  .map((p) => p[0])
+                  .join("")}
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="text-sm font-semibold text-[var(--color-ink)]">
+                  {customer.name}
+                </div>
+                <div className="flex flex-wrap items-center gap-x-2 text-xs text-[var(--color-ink-faint)]">
+                  <span className="inline-flex items-center gap-1 tnum">
+                    <Car className="size-3.5" /> {customer.plate}
+                  </span>
+                  <span>· {customer.vehicle}</span>
+                  <span className="tnum">· {customer.mobile}</span>
+                </div>
+              </div>
+              {customer.khataBalance > 0 && (
+                <span className="rounded-md bg-[var(--color-warning-soft)] px-2 py-1 text-xs font-semibold tnum text-[var(--color-warning)]">
+                  Khata {pkr(customer.khataBalance)}
+                </span>
+              )}
+            </div>
+          ) : (
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--color-ink-faint)]" />
+              <input
+                value={custQuery}
+                onChange={(e) => setCustQuery(e.target.value)}
+                placeholder="Search by plate, mobile or name — or leave blank for walk-in"
+                className="h-11 w-full rounded-xl border border-[var(--color-line)] bg-[#fafbfc] pl-9 pr-3 text-sm outline-none focus:border-[var(--color-brand-300)] focus:bg-white focus:ring-2 focus:ring-[var(--color-brand-100)]"
+              />
+              {custMatches.length > 0 && (
+                <div className="absolute z-20 mt-1.5 w-full overflow-hidden rounded-xl border border-[var(--color-line)] bg-white shadow-lg">
+                  {custMatches.map((c) => (
+                    <button
+                      key={c.id}
+                      onClick={() => {
+                        setCustomer(c);
+                        setCustQuery("");
+                      }}
+                      className="flex w-full items-center gap-3 px-3.5 py-2.5 text-left hover:bg-[#fafbfc]"
+                    >
+                      <Car className="size-4 text-[var(--color-brand-600)]" />
+                      <span className="text-sm font-medium tnum text-[var(--color-ink)]">
+                        {c.plate}
+                      </span>
+                      <span className="text-sm text-[var(--color-ink-soft)]">
+                        {c.name}
+                      </span>
+                      <span className="ml-auto text-xs tnum text-[var(--color-ink-faint)]">
+                        {c.vehicle}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+              {!custQuery && (
+                <div className="mt-2 flex items-center gap-1.5 text-xs text-[var(--color-ink-faint)]">
+                  <UserPlus className="size-3.5" />
+                  No selection = walk-in customer
+                </div>
+              )}
+            </div>
+          )}
+        </Card>
+
+        {/* Catalog */}
+        <Card className="p-5">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-wrap gap-1.5">
+              {CATEGORIES.map((c) => (
+                <button
+                  key={c.key}
+                  onClick={() => setCat(c.key)}
+                  className={cn(
+                    "rounded-lg px-3 py-1.5 text-xs font-medium transition-colors",
+                    cat === c.key
+                      ? "bg-[var(--color-brand-600)] text-white"
+                      : "bg-[#f1f3f6] text-[var(--color-ink-soft)] hover:bg-[#e9ecf1]",
+                  )}
+                >
+                  {c.label}
+                </button>
+              ))}
+            </div>
+            <div className="relative sm:w-56">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--color-ink-faint)]" />
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Find item…"
+                className="h-9 w-full rounded-lg border border-[var(--color-line)] bg-[#fafbfc] pl-9 pr-3 text-sm outline-none focus:border-[var(--color-brand-300)] focus:bg-white"
+              />
+            </div>
+          </div>
+
+          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
+            {items.map((item) => {
+              const Icon = kindIcon[item.kind];
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => add(item)}
+                  className="group flex flex-col rounded-xl border border-[var(--color-line)] bg-white p-3.5 text-left transition-all hover:border-[var(--color-brand-300)] hover:shadow-sm active:scale-[0.98]"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="grid size-8 place-items-center rounded-lg bg-[var(--color-brand-50)] text-[var(--color-brand-600)]">
+                      <Icon className="size-4" />
+                    </span>
+                    <span className="grid size-6 place-items-center rounded-md bg-[#f1f3f6] text-[var(--color-ink-soft)] transition-colors group-hover:bg-[var(--color-brand-600)] group-hover:text-white">
+                      <Plus className="size-3.5" />
+                    </span>
+                  </div>
+                  <div className="mt-2.5 line-clamp-2 text-[13px] font-medium leading-tight text-[var(--color-ink)]">
+                    {item.name}
+                  </div>
+                  <div className="mt-auto pt-1.5 text-xs text-[var(--color-ink-faint)]">
+                    {item.pack ?? (item.isService ? "Service" : "Each")}
+                  </div>
+                  <div className="mt-1 text-sm font-semibold tnum text-[var(--color-ink)]">
+                    {pkr(item.price)}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </Card>
+      </div>
+
+      {/* RIGHT: cart / invoice */}
+      <div className="lg:sticky lg:top-6 lg:self-start">
+        <Card className="flex max-h-[calc(100dvh-7rem)] flex-col">
+          <div className="flex items-center justify-between border-b border-[var(--color-line)] px-5 py-4">
+            <h3 className="text-[15px] font-semibold tracking-tight text-[var(--color-ink)]">
+              Invoice
+            </h3>
+            {cart.length > 0 && (
+              <button
+                onClick={() => setCart([])}
+                className="text-xs font-medium text-[var(--color-ink-faint)] hover:text-[var(--color-danger)]"
+              >
+                Clear items
+              </button>
+            )}
+          </div>
+
+          {/* items */}
+          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-3">
+            {cart.length === 0 ? (
+              <div className="grid place-items-center py-12 text-center">
+                <NotebookPen className="size-7 text-[var(--color-ink-faint)]" />
+                <p className="mt-2 text-sm text-[var(--color-ink-soft)]">
+                  Tap products &amp; services to add them
+                </p>
+              </div>
+            ) : (
+              <ul className="space-y-2.5">
+                {cart.map((l) => (
+                  <li key={l.item.id} className="flex items-center gap-3">
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-[13px] font-medium text-[var(--color-ink)]">
+                        {l.item.name}
+                      </div>
+                      <div className="text-xs tnum text-[var(--color-ink-faint)]">
+                        {pkr(l.item.price)} each
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1 rounded-lg border border-[var(--color-line)] p-0.5">
+                      <button
+                        onClick={() => setQty(l.item.id, -1)}
+                        className="grid size-6 place-items-center rounded-md text-[var(--color-ink-soft)] hover:bg-[#f1f3f6]"
+                      >
+                        <Minus className="size-3.5" />
+                      </button>
+                      <span className="w-6 text-center text-[13px] font-semibold tnum">
+                        {l.qty}
+                      </span>
+                      <button
+                        onClick={() => setQty(l.item.id, 1)}
+                        className="grid size-6 place-items-center rounded-md text-[var(--color-ink-soft)] hover:bg-[#f1f3f6]"
+                      >
+                        <Plus className="size-3.5" />
+                      </button>
+                    </div>
+                    <div className="w-20 text-right text-[13px] font-semibold tnum text-[var(--color-ink)]">
+                      {num(l.item.price * l.qty)}
+                    </div>
+                    <button
+                      onClick={() => remove(l.item.id)}
+                      className="grid size-7 place-items-center rounded-md text-[var(--color-ink-faint)] hover:bg-[var(--color-danger-soft)] hover:text-[var(--color-danger)]"
+                    >
+                      <Trash2 className="size-3.5" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          {/* totals + payment */}
+          <div className="border-t border-[var(--color-line)] px-5 py-4">
+            <div className="flex items-center justify-between text-sm">
+              <span className="text-[var(--color-ink-soft)]">Subtotal</span>
+              <span className="font-medium tnum text-[var(--color-ink)]">
+                {pkr(subtotal)}
+              </span>
+            </div>
+            <div className="mt-2 flex items-center justify-between text-sm">
+              <span className="text-[var(--color-ink-soft)]">Discount</span>
+              <div className="flex items-center gap-1">
+                <span className="text-xs text-[var(--color-ink-faint)]">PKR</span>
+                <input
+                  type="number"
+                  min={0}
+                  value={discount || ""}
+                  onChange={(e) => setDiscount(Number(e.target.value) || 0)}
+                  placeholder="0"
+                  className="h-8 w-20 rounded-lg border border-[var(--color-line)] bg-[#fafbfc] px-2 text-right text-sm tnum outline-none focus:border-[var(--color-brand-300)] focus:bg-white"
+                />
+              </div>
+            </div>
+            <div className="mt-3 flex items-center justify-between border-t border-dashed border-[var(--color-line)] pt-3">
+              <span className="text-sm font-semibold text-[var(--color-ink)]">
+                Total
+              </span>
+              <span className="text-xl font-semibold tnum text-[var(--color-ink)]">
+                {pkr(total)}
+              </span>
+            </div>
+
+            {/* payment toggle */}
+            <div className="mt-4 grid grid-cols-2 gap-2">
+              <button
+                onClick={() => setPayment("cash")}
+                className={cn(
+                  "flex items-center justify-center gap-2 rounded-xl border py-2.5 text-sm font-medium transition-colors",
+                  payment === "cash"
+                    ? "border-[var(--color-brand-300)] bg-[var(--color-brand-50)] text-[var(--color-brand-700)]"
+                    : "border-[var(--color-line)] text-[var(--color-ink-soft)] hover:bg-[#fafbfc]",
+                )}
+              >
+                <Wallet className="size-4" /> Cash
+              </button>
+              <button
+                onClick={() => setPayment("khata")}
+                className={cn(
+                  "flex items-center justify-center gap-2 rounded-xl border py-2.5 text-sm font-medium transition-colors",
+                  payment === "khata"
+                    ? "border-[var(--color-warning)]/40 bg-[var(--color-warning-soft)] text-[var(--color-warning)]"
+                    : "border-[var(--color-line)] text-[var(--color-ink-soft)] hover:bg-[#fafbfc]",
+                )}
+              >
+                <NotebookPen className="size-4" /> Khata
+              </button>
+            </div>
+
+            {payment === "khata" && (
+              <div className="mt-3 space-y-2 rounded-xl bg-[var(--color-warning-soft)]/60 p-3">
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-[var(--color-ink-soft)]">Received now</span>
+                  <div className="flex items-center gap-1">
+                    <span className="text-xs text-[var(--color-ink-faint)]">
+                      PKR
+                    </span>
+                    <input
+                      type="number"
+                      min={0}
+                      value={received}
+                      onChange={(e) =>
+                        setReceived(
+                          e.target.value === "" ? "" : Number(e.target.value),
+                        )
+                      }
+                      placeholder="0"
+                      className="h-8 w-24 rounded-lg border border-[var(--color-line)] bg-white px-2 text-right text-sm tnum outline-none focus:border-[var(--color-brand-300)]"
+                    />
+                  </div>
+                </div>
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-[var(--color-ink-soft)]">
+                    Goes to Khata
+                  </span>
+                  <span className="font-semibold tnum text-[var(--color-warning)]">
+                    {pkr(remaining)}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            <Button
+              onClick={complete}
+              disabled={cart.length === 0 || saving}
+              className="mt-4 w-full"
+            >
+              <MessageCircle className="size-4" />
+              {saving ? "Saving…" : "Complete & Send on WhatsApp"}
+            </Button>
+            {error && (
+              <p className="mt-2 text-center text-xs text-[var(--color-danger)]">
+                {error}
+              </p>
+            )}
+          </div>
+        </Card>
+      </div>
+
+      {/* success overlay */}
+      {done && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/30 p-4">
+          <Card className="w-full max-w-sm p-6 text-center">
+            <div className="mx-auto grid size-14 place-items-center rounded-full bg-[var(--color-positive-soft)] text-[var(--color-positive)]">
+              <Check className="size-7" strokeWidth={2.5} />
+            </div>
+            <h3 className="mt-4 text-lg font-semibold tracking-tight text-[var(--color-ink)]">
+              Invoice {done} created
+            </h3>
+            <p className="mt-1 text-sm text-[var(--color-ink-soft)]">
+              {pkr(total)} ·{" "}
+              {customer
+                ? `Sent to ${customer.name} on WhatsApp`
+                : "Ready to print or share"}
+              {payment === "khata" && remaining > 0
+                ? ` · ${pkr(remaining)} added to Khata`
+                : ""}
+            </p>
+            <div className="mt-5 flex gap-2">
+              <Button
+                variant="secondary"
+                className="flex-1"
+                onClick={() => setDone(null)}
+              >
+                Keep editing
+              </Button>
+              <Button className="flex-1" onClick={reset}>
+                New invoice
+              </Button>
+            </div>
+          </Card>
+        </div>
+      )}
+    </div>
+  );
+}
