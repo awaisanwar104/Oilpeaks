@@ -1,0 +1,28 @@
+import {
+  LayoutDashboard,
+  Zap,
+  Package,
+  Car,
+  TrendingUp,
+  Receipt,
+  BarChart3,
+  Settings,
+  type LucideIcon,
+} from "lucide-react";
+
+export type NavItem = {
+  label: string;
+  href: string;
+  icon: LucideIcon;
+};
+
+export const NAV_ITEMS: NavItem[] = [
+  { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
+  { label: "Quick POS", href: "/pos", icon: Zap },
+  { label: "Products & Stock", href: "/products", icon: Package },
+  { label: "Vehicles & Khata", href: "/vehicles", icon: Car },
+  { label: "Incomes", href: "/incomes", icon: TrendingUp },
+  { label: "Expenses", href: "/expenses", icon: Receipt },
+  { label: "Analytics", href: "/analytics", icon: BarChart3 },
+  { label: "Settings", href: "/settings", icon: Settings },
+];

@@ -1,0 +1,65 @@
+"use client";
+
+import { useState } from "react";
+import { usePathname } from "next/navigation";
+import { Sidebar } from "./sidebar";
+import { Topbar } from "./topbar";
+import { NAV_ITEMS } from "@/lib/nav";
+import { cn } from "@/lib/utils";
+
+function titleFor(pathname: string) {
+  const match = NAV_ITEMS.find(
+    (i) => pathname === i.href || pathname.startsWith(i.href + "/"),
+  );
+  if (match?.href === "/dashboard") return "Shop Overview";
+  return match?.label ?? "Oilpeaks";
+}
+
+export function AppShell({ children }: { children: React.ReactNode }) {
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const pathname = usePathname();
+  const title = titleFor(pathname);
+
+  return (
+    <div className="flex h-dvh overflow-hidden bg-[var(--color-canvas)]">
+      {/* Desktop sidebar */}
+      <aside className="hidden w-64 shrink-0 border-r border-[var(--color-line)] lg:block">
+        <Sidebar />
+      </aside>
+
+      {/* Mobile sidebar */}
+      <div
+        className={cn(
+          "fixed inset-0 z-50 lg:hidden",
+          mobileOpen ? "pointer-events-auto" : "pointer-events-none",
+        )}
+      >
+        <div
+          onClick={() => setMobileOpen(false)}
+          className={cn(
+            "absolute inset-0 bg-black/30 transition-opacity",
+            mobileOpen ? "opacity-100" : "opacity-0",
+          )}
+        />
+        <aside
+          className={cn(
+            "absolute left-0 top-0 h-full w-72 max-w-[82%] border-r border-[var(--color-line)] shadow-xl transition-transform duration-200",
+            mobileOpen ? "translate-x-0" : "-translate-x-full",
+          )}
+        >
+          <Sidebar onNavigate={() => setMobileOpen(false)} />
+        </aside>
+      </div>
+
+      {/* Main column */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <Topbar title={title} onMenu={() => setMobileOpen(true)} />
+        <main className="flex-1 overflow-y-auto">
+          <div className="mx-auto max-w-[1400px] px-4 py-5 sm:px-6 sm:py-6">
+            {children}
+          </div>
+        </main>
+      </div>
+    </div>
+  );
+}

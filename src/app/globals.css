@@ -1,0 +1,85 @@
+@import "tailwindcss";
+
+/*
+  Oilpeaks design system
+  Clean, modern automotive-service POS. Single indigo accent,
+  calm neutral canvas, generous rounding and soft shadows.
+*/
+
+@theme inline {
+  /* Brand accent (indigo) */
+  --color-brand-50: #eef2ff;
+  --color-brand-100: #e0e7ff;
+  --color-brand-200: #c7d2fe;
+  --color-brand-300: #a5b4fc;
+  --color-brand-400: #818cf8;
+  --color-brand-500: #6366f1;
+  --color-brand-600: #4f46e5;
+  --color-brand-700: #4338ca;
+
+  /* Semantic surfaces */
+  --color-canvas: #f6f7f9;
+  --color-surface: #ffffff;
+  --color-sidebar: #ffffff;
+  --color-line: #ebedf1;
+  --color-line-strong: #dfe3e8;
+
+  /* Text */
+  --color-ink: #141922;
+  --color-ink-soft: #5b6472;
+  --color-ink-faint: #929aa7;
+
+  /* States */
+  --color-positive: #16a34a;
+  --color-positive-soft: #ecfdf3;
+  --color-warning: #b45309;
+  --color-warning-soft: #fef6e7;
+  --color-danger: #dc2626;
+  --color-danger-soft: #fef2f2;
+  --color-info: #2563eb;
+
+  --radius-card: 16px;
+
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+}
+
+:root {
+  --background: var(--color-canvas);
+  --foreground: var(--color-ink);
+}
+
+* {
+  border-color: var(--color-line);
+}
+
+html,
+body {
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* Thin, unobtrusive scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-line-strong) transparent;
+}
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+*::-webkit-scrollbar-thumb {
+  background: var(--color-line-strong);
+  border-radius: 9999px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* Numeric figures align in tables and KPIs */
+.tnum {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+}
