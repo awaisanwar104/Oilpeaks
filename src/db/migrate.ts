@@ -1,6 +1,9 @@
 /* Apply Drizzle migrations to Neon (if DATABASE_URL set) or local PGlite. */
 const url =
-  process.env.DATABASE_URL ?? process.env.NETLIFY_DATABASE_URL ?? "";
+  process.env.DATABASE_URL ??
+  process.env.NETLIFY_DATABASE_URL ??
+  process.env.NETLIFY_DB_URL ??
+  "";
 
 async function main() {
   if (url) {
