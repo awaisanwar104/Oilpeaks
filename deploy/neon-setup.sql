@@ -74,7 +74,10 @@ CREATE TABLE "users" (
 	"id" text PRIMARY KEY NOT NULL,
 	"shop_id" text NOT NULL,
 	"name" text NOT NULL,
-	"role" text DEFAULT 'manager' NOT NULL
+	"email" text,
+	"password_hash" text,
+	"role" text DEFAULT 'manager' NOT NULL,
+	CONSTRAINT "users_email_unique" UNIQUE("email")
 );
 
 CREATE TABLE "vehicles" (

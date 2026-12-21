@@ -1,0 +1,31 @@
+import { NextResponse } from "next/server";
+import type { NextRequest } from "next/server";
+
+// Coarse gate: redirect to /login when no session cookie is present.
+// Real verification (signature + expiry + shop scoping) happens server-side
+// in requireShopId(); this only avoids rendering the app shell for logged-out
+// visitors.
+const COOKIE = "oilpeaks_session";
+
+export function middleware(req: NextRequest) {
+  if (!req.cookies.has(COOKIE)) {
+    const url = req.nextUrl.clone();
+    url.pathname = "/login";
+    url.search = "";
+    return NextResponse.redirect(url);
+  }
+  return NextResponse.next();
+}
+
+export const config = {
+  matcher: [
+    "/dashboard/:path*",
+    "/pos/:path*",
+    "/products/:path*",
+    "/vehicles/:path*",
+    "/incomes/:path*",
+    "/expenses/:path*",
+    "/analytics/:path*",
+    "/settings/:path*",
+  ],
+};

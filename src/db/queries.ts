@@ -10,8 +10,7 @@ import {
   invoiceItems,
   expenses,
 } from "./schema";
-
-const SHOP_ID = "shop_cargeek";
+import { requireShopId } from "@/lib/auth";
 
 function startOfTodaySec() {
   const d = new Date();
@@ -20,11 +19,13 @@ function startOfTodaySec() {
 }
 
 export async function getShop() {
+  const SHOP_ID = await requireShopId();
   const [s] = await db.select().from(shops).where(eq(shops.id, SHOP_ID));
   return s;
 }
 
 export async function getCatalog() {
+  const SHOP_ID = await requireShopId();
   return db
     .select()
     .from(products)
@@ -33,6 +34,7 @@ export async function getCatalog() {
 }
 
 export async function getCustomersWithVehicles() {
+  const SHOP_ID = await requireShopId();
   const rows = await db
     .select({
       id: customers.id,
@@ -55,6 +57,7 @@ export async function getCustomersWithVehicles() {
 export type DashboardData = Awaited<ReturnType<typeof getDashboard>>;
 
 export async function getDashboard() {
+  const SHOP_ID = await requireShopId();
   const todaySec = startOfTodaySec();
 
   const todays = await db
@@ -127,6 +130,7 @@ export async function getDashboard() {
 }
 
 export async function recentInvoices(limit = 20) {
+  const SHOP_ID = await requireShopId();
   return db
     .select()
     .from(invoices)
@@ -136,6 +140,7 @@ export async function recentInvoices(limit = 20) {
 }
 
 export async function getProducts() {
+  const SHOP_ID = await requireShopId();
   return db
     .select()
     .from(products)
@@ -144,6 +149,7 @@ export async function getProducts() {
 }
 
 export async function getExpenses() {
+  const SHOP_ID = await requireShopId();
   return db
     .select()
     .from(expenses)
@@ -152,6 +158,7 @@ export async function getExpenses() {
 }
 
 export async function getKhataCustomers() {
+  const SHOP_ID = await requireShopId();
   return db
     .select({
       id: customers.id,
@@ -170,6 +177,7 @@ export async function getKhataCustomers() {
 }
 
 export async function getAnalytics() {
+  const SHOP_ID = await requireShopId();
   const inv = await db
     .select()
     .from(invoices)

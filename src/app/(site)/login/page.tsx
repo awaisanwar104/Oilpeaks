@@ -1,19 +1,27 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { login } from "../auth-actions";
 
 export default function LoginPage() {
-  const router = useRouter();
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  // NOTE: authentication backend is not wired yet. This routes to the
-  // dashboard so the flow is navigable; replace with a real sign-in action.
-  function onSubmit(e: React.FormEvent) {
+  async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    setError(null);
     setLoading(true);
-    router.push("/dashboard");
+    const fd = new FormData(e.currentTarget);
+    const res = await login({
+      email: String(fd.get("email") || ""),
+      password: String(fd.get("password") || ""),
+    });
+    // On success the action redirects; only errors return here.
+    if (res && !res.ok) {
+      setError(res.error);
+      setLoading(false);
+    }
   }
 
   return (
@@ -54,14 +62,19 @@ export default function LoginPage() {
             onSubmit={onSubmit}
             className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-gutter-xl flex flex-col gap-gutter-lg"
           >
+            {error && (
+              <div className="rounded border border-light-error-container bg-light-error-container px-gutter-md py-2.5 font-body text-body-md text-light-on-error-container">
+                {error}
+              </div>
+            )}
             <div className="flex flex-col gap-gutter-xs">
               <label htmlFor="email" className="font-label text-label-sm text-light-on-surface-variant">
-                Email or mobile
+                Email
               </label>
               <input
                 id="email"
                 name="email"
-                type="text"
+                type="email"
                 required
                 autoComplete="username"
                 placeholder="manager@shop.pk"

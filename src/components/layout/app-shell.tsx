@@ -15,7 +15,13 @@ function titleFor(pathname: string) {
   return match?.label ?? "Oilpeaks";
 }
 
-export function AppShell({ children }: { children: React.ReactNode }) {
+export function AppShell({
+  children,
+  userName = "My Shop",
+}: {
+  children: React.ReactNode;
+  userName?: string;
+}) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const pathname = usePathname();
   const title = titleFor(pathname);
@@ -53,7 +59,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* Main column */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <Topbar title={title} onMenu={() => setMobileOpen(true)} />
+        <Topbar title={title} userName={userName} onMenu={() => setMobileOpen(true)} />
         <main className="flex-1 overflow-y-auto">
           <div className="mx-auto max-w-[1400px] px-4 py-5 sm:px-6 sm:py-6">
             {children}

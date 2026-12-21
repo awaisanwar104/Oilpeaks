@@ -1,12 +1,11 @@
 "use server";
 
 import { randomUUID } from "crypto";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { products } from "@/db/schema";
-
-const SHOP_ID = "shop_cargeek";
+import { requireShopId } from "@/lib/auth";
 
 export type ProductInput = {
   id?: string;
@@ -30,6 +29,7 @@ function revalidate() {
 
 export async function saveProduct(input: ProductInput): Promise<ActionResult> {
   try {
+    const SHOP_ID = await requireShopId();
     const name = input.name?.trim();
     if (!name) return { ok: false, error: "Name is required" };
 
@@ -47,7 +47,10 @@ export async function saveProduct(input: ProductInput): Promise<ActionResult> {
     };
 
     if (input.id) {
-      await db.update(products).set(values).where(eq(products.id, input.id));
+      await db
+        .update(products)
+        .set(values)
+        .where(and(eq(products.id, input.id), eq(products.shopId, SHOP_ID)));
     } else {
       await db.insert(products).values({ id: randomUUID(), ...values });
     }
@@ -63,12 +66,13 @@ export async function adjustStock(
   delta: number,
 ): Promise<ActionResult> {
   try {
+    const SHOP_ID = await requireShopId();
     const d = Math.trunc(Number(delta) || 0);
     if (!d) return { ok: false, error: "Enter a quantity" };
     await db
       .update(products)
       .set({ stock: sql`GREATEST(0, ${products.stock} + ${d})` })
-      .where(eq(products.id, id));
+      .where(and(eq(products.id, id), eq(products.shopId, SHOP_ID)));
     revalidate();
     return { ok: true };
   } catch (e) {
@@ -78,7 +82,10 @@ export async function adjustStock(
 
 export async function deleteProduct(id: string): Promise<ActionResult> {
   try {
-    await db.delete(products).where(eq(products.id, id));
+    const SHOP_ID = await requireShopId();
+    await db
+      .delete(products)
+      .where(and(eq(products.id, id), eq(products.shopId, SHOP_ID)));
     revalidate();
     return { ok: true };
   } catch (e) {

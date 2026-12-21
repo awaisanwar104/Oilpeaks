@@ -1,12 +1,11 @@
 "use server";
 
 import { randomUUID } from "crypto";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { expenses } from "@/db/schema";
-
-const SHOP_ID = "shop_cargeek";
+import { requireShopId } from "@/lib/auth";
 
 export type ActionResult = { ok: boolean; error?: string };
 
@@ -16,6 +15,7 @@ export async function addExpense(input: {
   note: string | null;
 }): Promise<ActionResult> {
   try {
+    const SHOP_ID = await requireShopId();
     const category = input.category?.trim();
     const amount = Number(input.amount) || 0;
     if (!category) return { ok: false, error: "Category is required" };
@@ -39,7 +39,10 @@ export async function addExpense(input: {
 
 export async function deleteExpense(id: string): Promise<ActionResult> {
   try {
-    await db.delete(expenses).where(eq(expenses.id, id));
+    const SHOP_ID = await requireShopId();
+    await db
+      .delete(expenses)
+      .where(and(eq(expenses.id, id), eq(expenses.shopId, SHOP_ID)));
     revalidatePath("/expenses");
     revalidatePath("/dashboard");
     revalidatePath("/analytics");

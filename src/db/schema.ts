@@ -30,6 +30,8 @@ export const users = pgTable("users", {
     .notNull()
     .references(() => shops.id),
   name: text("name").notNull(),
+  email: text("email").unique(),
+  passwordHash: text("password_hash"),
   role: text("role").notNull().default("manager"), // manager | cashier | mechanic
 });
 
@@ -127,6 +129,7 @@ export const expenses = pgTable("expenses", {
 export const _now = sql`now()`;
 
 export type Shop = typeof shops.$inferSelect;
+export type User = typeof users.$inferSelect;
 export type Customer = typeof customers.$inferSelect;
 export type Vehicle = typeof vehicles.$inferSelect;
 export type Product = typeof products.$inferSelect;
