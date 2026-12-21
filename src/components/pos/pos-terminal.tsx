@@ -29,7 +29,7 @@ import {
   type CatalogKind,
   type PosCustomer,
 } from "@/lib/pos-data";
-import { createInvoice } from "@/app/pos/actions";
+import { createInvoice } from "@/app/(app)/pos/actions";
 
 type Line = { item: CatalogItem; qty: number };
 
