@@ -26,12 +26,16 @@ npm run db:seed       # load sample shop/products/customers
 
 ## Deploy to Netlify (Neon)
 
-1. In Netlify, add **Netlify DB** (Neon) to the site — it injects
-   `NETLIFY_DATABASE_URL` automatically.
+1. Enable the built-in **Netlify Database** (Neon) on the site — from the site
+   dashboard, or run `netlify db init --yes` with the Netlify CLI. It provisions
+   a Neon Postgres database and injects the connection string automatically
+   (`NETLIFY_DATABASE_URL` / `NETLIFY_DB_URL`). The old "install the Neon
+   extension" flow is retired and no longer creates databases.
 2. Create the schema + sample data: open the **Neon SQL Editor** and run the
    contents of [`deploy/neon-setup.sql`](deploy/neon-setup.sql).
    (Or locally: `DATABASE_URL="<neon-url>" npm run db:setup`.)
-3. Push / merge — Netlify builds with `@netlify/plugin-nextjs`.
+3. Redeploy so the running app picks up the connection string — Netlify builds
+   with `@netlify/plugin-nextjs`.
 
 `/dashboard` and `/pos` are server-rendered on demand and read the database at
 request time.

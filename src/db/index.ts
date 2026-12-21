@@ -6,13 +6,18 @@ import * as schema from "./schema";
 
 /*
   One database client for the whole app.
-  - Production (Netlify + Neon): set DATABASE_URL (Netlify DB also exposes
-    NETLIFY_DATABASE_URL). Uses the Neon serverless HTTP driver.
+  - Production (Netlify + Neon): the built-in Netlify Database injects the
+    connection string automatically. Depending on the version it is named
+    NETLIFY_DATABASE_URL or NETLIFY_DB_URL, so we read both. DATABASE_URL still
+    wins if you set it explicitly.
   - Local dev: no URL -> an in-process Postgres (PGlite) persisted to ./data/pg,
     so you can migrate, seed and run the app with no database server.
 */
 const url =
-  process.env.DATABASE_URL ?? process.env.NETLIFY_DATABASE_URL ?? "";
+  process.env.DATABASE_URL ??
+  process.env.NETLIFY_DATABASE_URL ??
+  process.env.NETLIFY_DB_URL ??
+  "";
 
 type DB = NeonHttpDatabase<typeof schema>;
 
