@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { db } from "@/db";
 import { shops, users } from "@/db/schema";
+import { seedShopDefaults } from "@/db/seed-shop";
 import { hashPassword, verifyPassword, startSession, endSession } from "@/lib/auth";
 
 export type AuthResult = { ok: false; error: string } | void;
@@ -43,6 +44,7 @@ export async function signup(input: {
     passwordHash: hashPassword(password),
     role: "manager",
   });
+  await seedShopDefaults(shopId);
 
   await startSession({ userId, shopId, name: shopName });
   redirect("/dashboard");

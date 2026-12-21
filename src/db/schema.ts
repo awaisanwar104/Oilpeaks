@@ -64,6 +64,26 @@ export const vehicles = pgTable("vehicles", {
   nextServiceAt: timestamp("next_service_at", { withTimezone: true }),
 });
 
+// Shop-defined product categories (replaces the old hardcoded "kind" list).
+export const categories = pgTable("categories", {
+  id: text("id").primaryKey(),
+  shopId: text("shop_id")
+    .notNull()
+    .references(() => shops.id),
+  name: text("name").notNull(),
+  isService: boolean("is_service").notNull().default(false), // services have no stock/cost
+  sortOrder: integer("sort_order").notNull().default(0),
+});
+
+// Shop-defined product brands (Shell, Total, ZIC, Suzuki, …).
+export const brands = pgTable("brands", {
+  id: text("id").primaryKey(),
+  shopId: text("shop_id")
+    .notNull()
+    .references(() => shops.id),
+  name: text("name").notNull(),
+});
+
 export const products = pgTable("products", {
   id: text("id").primaryKey(),
   shopId: text("shop_id")
@@ -71,7 +91,9 @@ export const products = pgTable("products", {
     .references(() => shops.id),
   name: text("name").notNull(),
   pack: text("pack"),
-  kind: text("kind").notNull().default("oil"), // oil|filter|service|wash|accessory
+  kind: text("kind").notNull().default("oil"), // legacy slug; kept in step with the category name
+  categoryId: text("category_id").references(() => categories.id),
+  brandId: text("brand_id").references(() => brands.id),
   isService: boolean("is_service").notNull().default(false),
   price: doublePrecision("price").notNull(),
   cost: doublePrecision("cost").notNull().default(0),
@@ -132,6 +154,8 @@ export type Shop = typeof shops.$inferSelect;
 export type User = typeof users.$inferSelect;
 export type Customer = typeof customers.$inferSelect;
 export type Vehicle = typeof vehicles.$inferSelect;
+export type Category = typeof categories.$inferSelect;
+export type Brand = typeof brands.$inferSelect;
 export type Product = typeof products.$inferSelect;
 export type Invoice = typeof invoices.$inferSelect;
 export type InvoiceItem = typeof invoiceItems.$inferSelect;

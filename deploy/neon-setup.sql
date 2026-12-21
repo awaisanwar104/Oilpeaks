@@ -48,12 +48,28 @@ CREATE TABLE "invoices" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 
+CREATE TABLE "categories" (
+	"id" text PRIMARY KEY NOT NULL,
+	"shop_id" text NOT NULL,
+	"name" text NOT NULL,
+	"is_service" boolean DEFAULT false NOT NULL,
+	"sort_order" integer DEFAULT 0 NOT NULL
+);
+
+CREATE TABLE "brands" (
+	"id" text PRIMARY KEY NOT NULL,
+	"shop_id" text NOT NULL,
+	"name" text NOT NULL
+);
+
 CREATE TABLE "products" (
 	"id" text PRIMARY KEY NOT NULL,
 	"shop_id" text NOT NULL,
 	"name" text NOT NULL,
 	"pack" text,
 	"kind" text DEFAULT 'oil' NOT NULL,
+	"category_id" text,
+	"brand_id" text,
 	"is_service" boolean DEFAULT false NOT NULL,
 	"price" double precision NOT NULL,
 	"cost" double precision DEFAULT 0 NOT NULL,
@@ -100,6 +116,10 @@ ALTER TABLE "invoices" ADD CONSTRAINT "invoices_shop_id_shops_id_fk" FOREIGN KEY
 ALTER TABLE "invoices" ADD CONSTRAINT "invoices_customer_id_customers_id_fk" FOREIGN KEY ("customer_id") REFERENCES "public"."customers"("id") ON DELETE no action ON UPDATE no action;
 ALTER TABLE "invoices" ADD CONSTRAINT "invoices_vehicle_id_vehicles_id_fk" FOREIGN KEY ("vehicle_id") REFERENCES "public"."vehicles"("id") ON DELETE no action ON UPDATE no action;
 ALTER TABLE "products" ADD CONSTRAINT "products_shop_id_shops_id_fk" FOREIGN KEY ("shop_id") REFERENCES "public"."shops"("id") ON DELETE no action ON UPDATE no action;
+ALTER TABLE "categories" ADD CONSTRAINT "categories_shop_id_shops_id_fk" FOREIGN KEY ("shop_id") REFERENCES "public"."shops"("id") ON DELETE no action ON UPDATE no action;
+ALTER TABLE "brands" ADD CONSTRAINT "brands_shop_id_shops_id_fk" FOREIGN KEY ("shop_id") REFERENCES "public"."shops"("id") ON DELETE no action ON UPDATE no action;
+ALTER TABLE "products" ADD CONSTRAINT "products_category_id_categories_id_fk" FOREIGN KEY ("category_id") REFERENCES "public"."categories"("id") ON DELETE no action ON UPDATE no action;
+ALTER TABLE "products" ADD CONSTRAINT "products_brand_id_brands_id_fk" FOREIGN KEY ("brand_id") REFERENCES "public"."brands"("id") ON DELETE no action ON UPDATE no action;
 ALTER TABLE "users" ADD CONSTRAINT "users_shop_id_shops_id_fk" FOREIGN KEY ("shop_id") REFERENCES "public"."shops"("id") ON DELETE no action ON UPDATE no action;
 ALTER TABLE "vehicles" ADD CONSTRAINT "vehicles_customer_id_customers_id_fk" FOREIGN KEY ("customer_id") REFERENCES "public"."customers"("id") ON DELETE no action ON UPDATE no action;
 
@@ -145,3 +165,15 @@ INSERT INTO "vehicles" ("id", "customer_id", "plate", "make", "model", "oil_grad
 INSERT INTO "expenses" ("id", "shop_id", "category", "amount", "note", "created_at") VALUES ('e1', 'shop_cargeek', 'Rent', 45000, 'Shop rent', '2026-12-19T16:10:36.020Z');
 INSERT INTO "expenses" ("id", "shop_id", "category", "amount", "note", "created_at") VALUES ('e2', 'shop_cargeek', 'Utilities', 12000, 'Electricity', '2026-12-19T16:10:36.020Z');
 INSERT INTO "expenses" ("id", "shop_id", "category", "amount", "note", "created_at") VALUES ('e3', 'shop_cargeek', 'Salaries', 80000, 'Staff', '2026-12-19T16:10:36.020Z');
+
+-- categories: derive from the demo products' kinds, then link products
+INSERT INTO "categories" ("id", "shop_id", "name", "is_service", "sort_order")
+SELECT DISTINCT
+  'cat_' || md5(p.shop_id || '|' || p.kind), p.shop_id,
+  initcap(replace(p.kind, '-', ' ')), p.kind IN ('service', 'wash'), 0
+FROM "products" p
+WHERE p.category_id IS NULL;
+
+UPDATE "products" p
+SET "category_id" = 'cat_' || md5(p.shop_id || '|' || p.kind)
+WHERE p.category_id IS NULL;
