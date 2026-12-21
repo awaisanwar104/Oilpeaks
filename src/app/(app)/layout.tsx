@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
-import "./globals.css";
+import "../globals.css";
 import { AppShell } from "@/components/layout/app-shell";
 
 const inter = Inter({
@@ -15,7 +15,7 @@ export const metadata: Metadata = {
     "Oilpeaks: fast cloud POS for oil-change, lube, tyre and car-wash shops. Bill in seconds, track vehicles, manage Khata and keep cars coming back.",
 };
 
-export default function RootLayout({
+export default function AppLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
