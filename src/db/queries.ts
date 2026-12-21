@@ -4,6 +4,8 @@ import { db } from "./index";
 import {
   shops,
   products,
+  categories,
+  brands,
   customers,
   vehicles,
   invoices,
@@ -146,6 +148,24 @@ export async function getProducts() {
     .from(products)
     .where(eq(products.shopId, SHOP_ID))
     .orderBy(asc(products.kind), asc(products.name));
+}
+
+export async function getCategories() {
+  const SHOP_ID = await requireShopId();
+  return db
+    .select()
+    .from(categories)
+    .where(eq(categories.shopId, SHOP_ID))
+    .orderBy(asc(categories.sortOrder), asc(categories.name));
+}
+
+export async function getBrands() {
+  const SHOP_ID = await requireShopId();
+  return db
+    .select()
+    .from(brands)
+    .where(eq(brands.shopId, SHOP_ID))
+    .orderBy(asc(brands.name));
 }
 
 export async function getExpenses() {

@@ -15,6 +15,13 @@
       "when": 1797849581559,
       "tag": "0001_brainy_mantis",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797852162111,
+      "tag": "0002_certain_strong_guy",
+      "breakpoints": true
     }
   ]
 }

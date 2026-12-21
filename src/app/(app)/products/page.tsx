@@ -2,14 +2,18 @@ import { connection } from "next/server";
 import { Package, AlertTriangle, Boxes, Wallet } from "lucide-react";
 import { Stat } from "@/components/ui/stat";
 import { ProductsManager } from "@/components/products/products-manager";
-import { getProducts } from "@/db/queries";
+import { getProducts, getCategories, getBrands } from "@/db/queries";
 import { pkr, num } from "@/lib/utils";
 
 export const instant = false;
 
 export default async function ProductsPage() {
   await connection();
-  const products = await getProducts();
+  const [products, categories, brands] = await Promise.all([
+    getProducts(),
+    getCategories(),
+    getBrands(),
+  ]);
 
   const physical = products.filter((p) => !p.isService);
   const lowStock = physical.filter((p) => p.stock < p.minStock);
@@ -24,7 +28,7 @@ export default async function ProductsPage() {
         <Stat icon={Wallet} label="Stock value" value={pkr(stockValue)} sub="At cost price" />
       </div>
 
-      <ProductsManager products={products} />
+      <ProductsManager products={products} categories={categories} brands={brands} />
     </div>
   );
 }
