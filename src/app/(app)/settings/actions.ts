@@ -4,8 +4,7 @@ import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { shops } from "@/db/schema";
-
-const SHOP_ID = "shop_cargeek";
+import { requireShopId } from "@/lib/auth";
 
 export type ActionResult = { ok: boolean; error?: string };
 
@@ -14,6 +13,7 @@ export async function updateShop(input: {
   phone: string | null;
 }): Promise<ActionResult> {
   try {
+    const SHOP_ID = await requireShopId();
     const name = input.name?.trim();
     if (!name) return { ok: false, error: "Shop name is required" };
     await db

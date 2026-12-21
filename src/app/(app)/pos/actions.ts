@@ -1,12 +1,11 @@
 "use server";
 
 import { randomUUID } from "crypto";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { invoices, invoiceItems, products, customers } from "@/db/schema";
-
-const SHOP_ID = "shop_cargeek";
+import { requireShopId } from "@/lib/auth";
 
 export type NewInvoiceInput = {
   customerId: string | null;
@@ -29,6 +28,7 @@ export async function createInvoice(
   input: NewInvoiceInput,
 ): Promise<NewInvoiceResult> {
   try {
+    const SHOP_ID = await requireShopId();
     if (!input.items.length) return { ok: false, error: "No items" };
 
     const subtotal = input.items.reduce(
@@ -75,7 +75,7 @@ export async function createInvoice(
         .update(products)
         .set({ stock: sql`${products.stock} - ${it.quantity}` })
         .where(
-          sql`${products.id} = ${it.productId} AND ${products.isService} = false`,
+          sql`${products.id} = ${it.productId} AND ${products.isService} = false AND ${products.shopId} = ${SHOP_ID}`,
         );
     }
 
@@ -84,7 +84,9 @@ export async function createInvoice(
       await db
         .update(customers)
         .set({ khataBalance: sql`${customers.khataBalance} + ${remaining}` })
-        .where(eq(customers.id, input.customerId));
+        .where(
+          and(eq(customers.id, input.customerId), eq(customers.shopId, SHOP_ID)),
+        );
     }
 
     revalidatePath("/dashboard");

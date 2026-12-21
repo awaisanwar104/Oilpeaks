@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import "../globals.css";
 import { AppShell } from "@/components/layout/app-shell";
+import { getSession } from "@/lib/auth";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -15,13 +16,14 @@ export const metadata: Metadata = {
     "Oilpeaks: fast cloud POS for oil-change, lube, tyre and car-wash shops. Bill in seconds, track vehicles, manage Khata and keep cars coming back.",
 };
 
-export default function AppLayout({
+export default async function AppLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
+  const session = await getSession();
   return (
     <html lang="en" className={inter.variable}>
       <body className="antialiased">
-        <AppShell>{children}</AppShell>
+        <AppShell userName={session?.name ?? "My Shop"}>{children}</AppShell>
       </body>
     </html>
   );
