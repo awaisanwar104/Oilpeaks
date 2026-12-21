@@ -1,0 +1,136 @@
+"use client";
+
+import * as React from "react";
+import { useRouter } from "next/navigation";
+import { Plus, Trash2, Receipt } from "lucide-react";
+import { Card } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Modal } from "@/components/ui/modal";
+import { Field, Input, Select, Textarea } from "@/components/ui/field";
+import { pkr } from "@/lib/utils";
+import type { Expense } from "@/db/schema";
+import { addExpense, deleteExpense } from "@/app/(app)/expenses/actions";
+
+const CATEGORIES = ["Rent", "Utilities", "Salaries", "Purchases", "Maintenance", "Marketing", "Misc"];
+
+function fmt(d: Date) {
+  return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
+}
+
+export function ExpensesManager({ expenses }: { expenses: Expense[] }) {
+  const router = useRouter();
+  const [open, setOpen] = React.useState(false);
+  const [pending, start] = React.useTransition();
+  const [error, setError] = React.useState<string | null>(null);
+
+  return (
+    <Card>
+      <div className="flex items-center justify-between px-5 pt-4 pb-3">
+        <h3 className="text-[15px] font-semibold tracking-tight text-[var(--color-ink)]">Expenses</h3>
+        <div className="flex items-center gap-2">
+          <Badge tone="neutral">{expenses.length}</Badge>
+          <Button size="sm" onClick={() => { setError(null); setOpen(true); }}>
+            <Plus className="size-4" /> Record expense
+          </Button>
+        </div>
+      </div>
+
+      {expenses.length === 0 ? (
+        <div className="grid place-items-center gap-2 border-t border-[var(--color-line)] py-14 text-center">
+          <Receipt className="size-7 text-[var(--color-ink-faint)]" />
+          <p className="text-sm text-[var(--color-ink-soft)]">No expenses recorded yet.</p>
+        </div>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[600px] text-left">
+            <thead>
+              <tr className="border-y border-[var(--color-line)] text-[11px] uppercase tracking-wide text-[var(--color-ink-faint)]">
+                <th className="px-5 py-2.5 font-medium">Category</th>
+                <th className="px-3 py-2.5 font-medium">Note</th>
+                <th className="px-3 py-2.5 font-medium">Date</th>
+                <th className="px-3 py-2.5 text-right font-medium">Amount</th>
+                <th className="px-5 py-2.5 text-right font-medium">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {expenses.map((e) => (
+                <tr key={e.id} className="border-b border-[var(--color-line)] last:border-0 hover:bg-[#fafbfc]">
+                  <td className="px-5 py-3"><Badge tone="neutral">{e.category}</Badge></td>
+                  <td className="px-3 py-3 text-[13px] text-[var(--color-ink-soft)]">{e.note ?? "—"}</td>
+                  <td className="px-3 py-3 text-[13px] text-[var(--color-ink-faint)]">{fmt(e.createdAt)}</td>
+                  <td className="px-3 py-3 text-right text-[13px] font-semibold tnum text-[var(--color-danger)]">−{pkr(e.amount)}</td>
+                  <td className="px-5 py-3">
+                    <div className="flex justify-end">
+                      <button
+                        title="Delete"
+                        onClick={() => {
+                          if (!confirm("Delete this expense?")) return;
+                          start(async () => {
+                            const r = await deleteExpense(e.id);
+                            if (!r.ok) alert(r.error);
+                            else router.refresh();
+                          });
+                        }}
+                        className="grid size-8 place-items-center rounded-lg text-[var(--color-ink-faint)] hover:bg-[#f1f3f6] hover:text-[var(--color-danger)]"
+                      >
+                        <Trash2 className="size-4" />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <Modal
+        open={open}
+        onClose={() => setOpen(false)}
+        title="Record expense"
+        footer={
+          <>
+            <Button variant="secondary" size="sm" onClick={() => setOpen(false)} disabled={pending}>Cancel</Button>
+            <Button size="sm" type="submit" form="expense-form" disabled={pending}>
+              {pending ? "Saving…" : "Save expense"}
+            </Button>
+          </>
+        }
+      >
+        <form
+          id="expense-form"
+          className="flex flex-col gap-3"
+          onSubmit={(ev) => {
+            ev.preventDefault();
+            const fd = new FormData(ev.currentTarget);
+            start(async () => {
+              const r = await addExpense({
+                category: String(fd.get("category") || ""),
+                amount: Number(fd.get("amount") || 0),
+                note: String(fd.get("note") || "") || null,
+              });
+              if (!r.ok) setError(r.error ?? "Failed");
+              else { setOpen(false); router.refresh(); }
+            });
+          }}
+        >
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Category">
+              <Select name="category" defaultValue="Rent">
+                {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+              </Select>
+            </Field>
+            <Field label="Amount (PKR)">
+              <Input name="amount" type="number" min={1} step="1" required autoFocus placeholder="5000" />
+            </Field>
+          </div>
+          <Field label="Note (optional)">
+            <Textarea name="note" placeholder="What was this for?" />
+          </Field>
+          {error && <p className="text-xs font-medium text-[var(--color-danger)]">{error}</p>}
+        </form>
+      </Modal>
+    </Card>
+  );
+}
