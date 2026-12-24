@@ -115,7 +115,47 @@ export function ServiceSchedule({
         </div>
       </div>
 
-      <div className="overflow-x-auto">
+      {/* Mobile: stacked cards */}
+      <div className="divide-y divide-[var(--color-line)] border-t border-[var(--color-line)] sm:hidden">
+        {rows.length === 0 && (
+          <p className="px-5 py-10 text-center text-sm text-[var(--color-ink-soft)]">
+            {tab === "due-soon"
+              ? "No services due in the next 7 days."
+              : tab === "new"
+                ? "No new customers in the last 30 days."
+                : "No customers yet — they appear here after their first invoice."}
+          </p>
+        )}
+        {rows.map((row) => (
+          <div key={row.id} className="flex items-start gap-3 px-5 py-3.5">
+            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[var(--color-brand-100)] text-xs font-semibold text-[var(--color-brand-700)]">
+              {initials(row.customer)}
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center justify-between gap-2">
+                <div className="truncate text-[13px] font-semibold text-[var(--color-ink)]">{row.customer}</div>
+                <StatusPill row={row} />
+              </div>
+              <div className="mt-0.5 truncate text-xs text-[var(--color-ink-faint)]">
+                {row.plate} · {row.vehicle}
+              </div>
+              <div className="mt-0.5 text-xs text-[var(--color-ink-faint)]">
+                Next: {row.nextVisit} · Last: {row.lastVisit}
+              </div>
+              <button
+                onClick={() => remind(row)}
+                disabled={!row.mobile || row.mobile === "—"}
+                className="mt-2 inline-flex items-center gap-1 rounded-lg bg-[var(--color-brand-600)] px-3 py-1.5 text-xs font-medium text-white hover:bg-[var(--color-brand-700)] disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <MessageCircle className="size-3.5" /> Remind
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Desktop: table */}
+      <div className="hidden overflow-x-auto sm:block">
         <table className="w-full min-w-[640px] text-left">
           <thead>
             <tr className="border-y border-[var(--color-line)] text-[11px] uppercase tracking-wide text-[var(--color-ink-faint)]">

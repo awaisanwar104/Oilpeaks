@@ -442,7 +442,7 @@ export function PosTerminal({
 
       {/* RIGHT: cart / invoice */}
       <div className="lg:sticky lg:top-6 lg:self-start">
-        <Card className="flex max-h-[calc(100dvh-7rem)] flex-col">
+        <Card className="flex flex-col lg:max-h-[calc(100dvh-7rem)]">
           <div className="flex items-center justify-between border-b border-[var(--color-line)] px-5 py-4">
             <h3 className="text-[15px] font-semibold tracking-tight text-[var(--color-ink)]">
               Invoice

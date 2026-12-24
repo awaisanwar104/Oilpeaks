@@ -48,7 +48,54 @@ export function VehiclesManager({ rows }: { rows: KhataRow[] }) {
         </div>
       </div>
 
-      <div className="overflow-x-auto">
+      {/* Mobile: stacked cards */}
+      <div className="divide-y divide-[var(--color-line)] border-t border-[var(--color-line)] sm:hidden">
+        {rows.length === 0 && (
+          <p className="px-5 py-12 text-center text-sm text-[var(--color-ink-soft)]">
+            No customers yet. Tap Add customer to start.
+          </p>
+        )}
+        {rows.map((r, i) => (
+          <div key={r.id + i} className="px-5 py-3.5">
+            <div className="flex items-start gap-3">
+              <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[var(--color-brand-100)] text-xs font-semibold text-[var(--color-brand-700)]">
+                {initials(r.name)}
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="truncate text-sm font-semibold text-[var(--color-ink)]">{r.name}</div>
+                  {r.khataBalance > 0 ? (
+                    <span className="shrink-0 rounded-md bg-[var(--color-warning-soft)] px-2 py-0.5 text-xs font-semibold tnum text-[var(--color-warning)]">
+                      {pkr(r.khataBalance)}
+                    </span>
+                  ) : (
+                    <span className="shrink-0 text-xs text-[var(--color-positive)]">Clear</span>
+                  )}
+                </div>
+                <div className="mt-0.5 truncate text-xs text-[var(--color-ink-faint)]">
+                  {r.plate ? `${r.plate} · ` : ""}{[r.make, r.model].filter(Boolean).join(" ") || r.mobile || "—"}
+                </div>
+                <div className="mt-2 flex items-center gap-1.5">
+                  {r.khataBalance > 0 && (
+                    <button
+                      onClick={() => { setError(null); setPaying(r); }}
+                      className="inline-flex items-center gap-1 rounded-lg bg-[var(--color-brand-600)] px-3 py-1.5 text-xs font-medium text-white hover:bg-[var(--color-brand-700)]"
+                    >
+                      <HandCoins className="size-3.5" /> Receive
+                    </button>
+                  )}
+                  <button className="inline-flex items-center gap-1 rounded-lg border border-[var(--color-line-strong)] px-3 py-1.5 text-xs font-medium text-[var(--color-ink-soft)] hover:bg-[#f1f3f6]">
+                    <MessageCircle className="size-3.5" /> Remind
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Desktop: table */}
+      <div className="hidden overflow-x-auto sm:block">
         <table className="w-full min-w-[760px] text-left">
           <thead>
             <tr className="border-y border-[var(--color-line)] text-[11px] uppercase tracking-wide text-[var(--color-ink-faint)]">
