@@ -6,6 +6,7 @@ import {
   TrendingUp,
   Receipt,
   BarChart3,
+  Truck,
   Settings,
   type LucideIcon,
 } from "lucide-react";
@@ -23,6 +24,7 @@ export const NAV_ITEMS: NavItem[] = [
   { label: "Vehicles & Khata", href: "/vehicles", icon: Car },
   { label: "Incomes", href: "/incomes", icon: TrendingUp },
   { label: "Expenses", href: "/expenses", icon: Receipt },
+  { label: "Suppliers", href: "/suppliers", icon: Truck },
   { label: "Analytics", href: "/analytics", icon: BarChart3 },
   { label: "Settings", href: "/settings", icon: Settings },
 ];

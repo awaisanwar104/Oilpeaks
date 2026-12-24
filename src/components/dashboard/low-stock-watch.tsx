@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { Field, Input } from "@/components/ui/field";
-import { addSupplier } from "@/app/(app)/dashboard/actions";
+import { createSupplier } from "@/app/(app)/suppliers/actions";
 
 export type LowStockRow = {
   id: string;
@@ -200,7 +200,7 @@ function POModal({
         return;
       }
       setSaving(true);
-      const r = await addSupplier({ name, mobile: newMobile || null });
+      const r = await createSupplier({ name, mobile: newMobile || null });
       setSaving(false);
       if (!r.ok) {
         setError(r.error ?? "Could not save supplier");
