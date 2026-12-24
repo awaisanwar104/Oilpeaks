@@ -46,11 +46,21 @@ export async function createInvoice(
     const id = randomUUID();
     const number = "INV-" + Math.floor(10000 + Math.random() * 90000);
 
+    // Only attach a customer that actually belongs to this shop.
+    let customerId: string | null = null;
+    if (input.customerId) {
+      const [owned] = await db
+        .select({ id: customers.id })
+        .from(customers)
+        .where(and(eq(customers.id, input.customerId), eq(customers.shopId, SHOP_ID)));
+      customerId = owned?.id ?? null;
+    }
+
     await db.insert(invoices).values({
       id,
       shopId: SHOP_ID,
       number,
-      customerId: input.customerId ?? null,
+      customerId,
       customerName: input.customerName ?? "Walk-in",
       subtotal,
       discount,
@@ -80,12 +90,12 @@ export async function createInvoice(
     }
 
     // add unpaid remainder to the customer's Khata
-    if (remaining > 0 && input.customerId) {
+    if (remaining > 0 && customerId) {
       await db
         .update(customers)
         .set({ khataBalance: sql`${customers.khataBalance} + ${remaining}` })
         .where(
-          and(eq(customers.id, input.customerId), eq(customers.shopId, SHOP_ID)),
+          and(eq(customers.id, customerId), eq(customers.shopId, SHOP_ID)),
         );
     }
 
