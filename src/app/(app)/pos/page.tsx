@@ -22,8 +22,9 @@ export default async function PosPage() {
     stock: p.stock,
   }));
 
+  // Include customers without a vehicle too, so Khata-only customers are
+  // searchable and selectable in POS.
   const customers: PosCustomer[] = customerRows
-    .filter((c) => c.plate)
     .map((c) => ({
       id: c.id,
       name: c.name,

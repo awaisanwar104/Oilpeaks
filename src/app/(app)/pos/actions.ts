@@ -4,8 +4,82 @@ import { randomUUID } from "crypto";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
-import { invoices, invoiceItems, products, customers } from "@/db/schema";
+import { invoices, invoiceItems, products, customers, vehicles } from "@/db/schema";
 import { requireShopId } from "@/lib/auth";
+
+export type PosCustomerResult =
+  | {
+      ok: true;
+      customer: {
+        id: string;
+        name: string;
+        mobile: string;
+        plate: string;
+        vehicle: string;
+        lastService: string;
+        khataBalance: number;
+      };
+    }
+  | { ok: false; error: string };
+
+/** Create a customer (and optional vehicle) from the POS and return it,
+ *  so the sale can be attached to them immediately. */
+export async function createPosCustomer(input: {
+  name: string;
+  mobile?: string | null;
+  plate?: string | null;
+  make?: string | null;
+  model?: string | null;
+  openingKhata?: number;
+}): Promise<PosCustomerResult> {
+  try {
+    const SHOP_ID = await requireShopId();
+    const name = input.name?.trim();
+    if (!name) return { ok: false, error: "Customer name is required" };
+
+    const customerId = randomUUID();
+    const khata = Math.max(0, Number(input.openingKhata) || 0);
+    await db.insert(customers).values({
+      id: customerId,
+      shopId: SHOP_ID,
+      name,
+      mobile: input.mobile?.trim() || null,
+      khataBalance: khata,
+    });
+
+    const plate = input.plate?.trim() || "";
+    const make = input.make?.trim() || "";
+    const model = input.model?.trim() || "";
+    if (plate) {
+      await db.insert(vehicles).values({
+        id: randomUUID(),
+        customerId,
+        plate,
+        make: make || null,
+        model: model || null,
+      });
+    }
+
+    revalidatePath("/vehicles");
+    revalidatePath("/dashboard");
+    revalidatePath("/pos");
+
+    return {
+      ok: true,
+      customer: {
+        id: customerId,
+        name,
+        mobile: input.mobile?.trim() || "",
+        plate,
+        vehicle: [make, model].filter(Boolean).join(" "),
+        lastService: "—",
+        khataBalance: khata,
+      },
+    };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Failed" };
+  }
+}
 
 export type NewInvoiceInput = {
   customerId: string | null;
@@ -81,6 +155,15 @@ export async function createInvoice(
         .from(customers)
         .where(and(eq(customers.id, input.customerId), eq(customers.shopId, SHOP_ID)));
       customerId = owned?.id ?? null;
+    }
+
+    // Khata (credit) must belong to a customer, otherwise the unpaid amount
+    // would have no one to collect it from.
+    if (input.paymentType === "khata" && remaining > 0 && !customerId) {
+      return {
+        ok: false,
+        error: "Select or add a customer before putting a sale on Khata.",
+      };
     }
 
     await db.insert(invoices).values({
