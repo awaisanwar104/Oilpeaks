@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Pencil, Trash2, PackagePlus, Upload, Tags, Download } from "lucide-react";
+import { Plus, Pencil, Trash2, PackagePlus, Upload, Tags, Download, Search, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -26,6 +26,7 @@ import {
 type Cat = { id: string; name: string; isService: boolean };
 type Br = { id: string; name: string };
 const NEW = "__new__";
+const PER_PAGE = 15;
 
 export function ProductsManager({
   products,
@@ -51,6 +52,39 @@ export function ProductsManager({
 
   const catName = React.useMemo(() => new Map(cats.map((c) => [c.id, c.name])), [cats]);
   const brandName = React.useMemo(() => new Map(brs.map((b) => [b.id, b.name])), [brs]);
+
+  // Search + pagination (client side)
+  const [query, setQuery] = React.useState("");
+  const [page, setPage] = React.useState(1);
+
+  const filtered = React.useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return products;
+    return products.filter((p) => {
+      const cat = (p.categoryId && catName.get(p.categoryId)) || "";
+      const brand = (p.brandId && brandName.get(p.brandId)) || "";
+      return (
+        p.name.toLowerCase().includes(q) ||
+        (p.pack ?? "").toLowerCase().includes(q) ||
+        cat.toLowerCase().includes(q) ||
+        brand.toLowerCase().includes(q)
+      );
+    });
+  }, [products, query, catName, brandName]);
+
+  const pageCount = Math.max(1, Math.ceil(filtered.length / PER_PAGE));
+  // Keep the current page in range as the list/filter changes.
+  React.useEffect(() => { setPage(1); }, [query]);
+  React.useEffect(() => {
+    if (page > pageCount) setPage(pageCount);
+  }, [page, pageCount]);
+  const current = Math.min(page, pageCount);
+  const paged = React.useMemo(
+    () => filtered.slice((current - 1) * PER_PAGE, current * PER_PAGE),
+    [filtered, current],
+  );
+  const firstShown = filtered.length === 0 ? 0 : (current - 1) * PER_PAGE + 1;
+  const lastShown = Math.min(current * PER_PAGE, filtered.length);
 
   function refresh() {
     router.refresh();
@@ -95,6 +129,28 @@ export function ProductsManager({
         </div>
       </div>
 
+      {/* Search */}
+      <div className="px-5 pb-3">
+        <div className="relative max-w-sm">
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--color-ink-faint)]" />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search by name, category or brand…"
+            className="h-9 w-full rounded-lg border border-[var(--color-line)] bg-white pl-9 pr-9 text-[13px] text-[var(--color-ink)] outline-none placeholder:text-[var(--color-ink-faint)] focus:border-[var(--color-brand-600)] focus:ring-2 focus:ring-[var(--color-brand-600)]/15"
+          />
+          {query && (
+            <button
+              title="Clear"
+              onClick={() => setQuery("")}
+              className="absolute right-2 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded-md text-[var(--color-ink-faint)] hover:bg-[#f1f3f6] hover:text-[var(--color-ink)]"
+            >
+              <X className="size-3.5" />
+            </button>
+          )}
+        </div>
+      </div>
+
       <div className="overflow-x-auto">
         <table className="w-full min-w-[820px] text-left">
           <thead>
@@ -109,7 +165,7 @@ export function ProductsManager({
             </tr>
           </thead>
           <tbody>
-            {products.map((p) => {
+            {paged.map((p) => {
               const low = !p.isService && p.stock < p.minStock;
               return (
                 <tr key={p.id} className="border-b border-[var(--color-line)] last:border-0 hover:bg-[#fafbfc]">
@@ -167,16 +223,50 @@ export function ProductsManager({
                 </tr>
               );
             })}
-            {products.length === 0 && (
+            {filtered.length === 0 && (
               <tr>
                 <td colSpan={7} className="px-5 py-12 text-center text-sm text-[var(--color-ink-soft)]">
-                  No products yet. <span className="font-medium">Add product</span> or <span className="font-medium">Import CSV</span> to start.
+                  {products.length === 0 ? (
+                    <>No products yet. <span className="font-medium">Add product</span> or <span className="font-medium">Import CSV</span> to start.</>
+                  ) : (
+                    <>No products match “{query}”. <button onClick={() => setQuery("")} className="font-medium text-[var(--color-brand-600)] hover:underline">Clear search</button></>
+                  )}
                 </td>
               </tr>
             )}
           </tbody>
         </table>
       </div>
+
+      {/* Pagination */}
+      {filtered.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 text-[13px] text-[var(--color-ink-soft)]">
+          <span>
+            Showing <span className="font-medium text-[var(--color-ink)]">{firstShown}–{lastShown}</span> of{" "}
+            <span className="font-medium text-[var(--color-ink)]">{filtered.length}</span>
+            {query && <> for “{query}”</>}
+          </span>
+          {pageCount > 1 && (
+            <div className="flex items-center gap-1">
+              <button
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={current <= 1}
+                className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--color-line)] px-2.5 text-[13px] font-medium text-[var(--color-ink-soft)] enabled:hover:bg-[#f1f3f6] disabled:opacity-40"
+              >
+                <ChevronLeft className="size-4" /> Prev
+              </button>
+              <span className="px-2 tnum">Page {current} / {pageCount}</span>
+              <button
+                onClick={() => setPage((p) => Math.min(pageCount, p + 1))}
+                disabled={current >= pageCount}
+                className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--color-line)] px-2.5 text-[13px] font-medium text-[var(--color-ink-soft)] enabled:hover:bg-[#f1f3f6] disabled:opacity-40"
+              >
+                Next <ChevronRight className="size-4" />
+              </button>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Add / Edit modal */}
       <ProductForm
