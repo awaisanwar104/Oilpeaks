@@ -4,7 +4,6 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Droplets, X } from "lucide-react";
 import { NAV_ITEMS } from "@/lib/nav";
-import { pkr } from "@/lib/utils";
 import { cn } from "@/lib/utils";
 
 export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
@@ -72,25 +71,6 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         </ul>
       </nav>
 
-      {/* Messaging credits */}
-      <div className="p-3">
-        <div className="rounded-xl border border-[var(--color-line)] bg-[#fafbfc] p-3.5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-[var(--color-ink-soft)]">
-              Messaging Credits
-            </span>
-            <span className="rounded-full bg-[var(--color-warning-soft)] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--color-warning)]">
-              Low
-            </span>
-          </div>
-          <div className="mt-1.5 text-lg font-semibold tnum text-[var(--color-ink)]">
-            {pkr(142)}
-          </div>
-          <button className="mt-2.5 w-full rounded-lg bg-[var(--color-brand-600)] py-2 text-xs font-semibold text-white transition-colors hover:bg-[var(--color-brand-700)]">
-            Top Up Credits
-          </button>
-        </div>
-      </div>
     </div>
   );
 }

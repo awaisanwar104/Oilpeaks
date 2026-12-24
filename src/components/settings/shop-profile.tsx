@@ -2,13 +2,11 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Store, Phone, MessageSquare, User, Pencil } from "lucide-react";
+import { Store, Phone, User, Pencil } from "lucide-react";
 import { Card } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { Field, Input } from "@/components/ui/field";
-import { pkr } from "@/lib/utils";
 import type { Shop } from "@/db/schema";
 import { updateShop } from "@/app/(app)/settings/actions";
 
@@ -52,16 +50,6 @@ export function ShopProfile({ shop }: { shop: Shop | undefined }) {
         <Row icon={Store} label="Shop name" value={shop?.name ?? "—"} />
         <Row icon={Phone} label="Phone" value={shop?.phone ?? "—"} />
         <Row icon={User} label="Signed in as" value="Manager" />
-        <Row
-          icon={MessageSquare}
-          label="Messaging credits"
-          value={
-            <span className="inline-flex items-center gap-2">
-              {pkr(shop?.messagingCredits ?? 0)}
-              <Badge tone="warning">Low</Badge>
-            </span>
-          }
-        />
       </div>
 
       <Modal

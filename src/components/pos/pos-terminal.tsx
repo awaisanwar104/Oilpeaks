@@ -55,12 +55,26 @@ function labelFor(kind: string): string {
     .join(" ");
 }
 
+// Turn a local Pakistani number into WhatsApp's international format (no +).
+function waNumber(raw: string): string {
+  let d = (raw || "").replace(/\D/g, "");
+  if (!d) return "";
+  if (d.startsWith("92")) return d;
+  if (d.startsWith("0")) return "92" + d.slice(1);
+  if (d.length === 10) return "92" + d; // e.g. 3001234567
+  return d;
+}
+
 export function PosTerminal({
   catalog,
   customers,
+  shopName,
+  shopPhone,
 }: {
   catalog: CatalogItem[];
   customers: PosCustomer[];
+  shopName: string;
+  shopPhone: string;
 }) {
   const [custList, setCustList] = useState<PosCustomer[]>(customers);
   useEffect(() => setCustList(customers), [customers]);
@@ -74,9 +88,44 @@ export function PosTerminal({
   const [payment, setPayment] = useState<"cash" | "khata">("cash");
   const [received, setReceived] = useState<number | "">("");
   const [done, setDone] = useState<string | null>(null);
+  const [waPhone, setWaPhone] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
+
+  // Build the invoice text that gets pre-filled into WhatsApp.
+  function invoiceMessage(number: string): string {
+    const lines = cart
+      .map((l) => `• ${l.item.name}${l.qty > 1 ? ` x${l.qty}` : ""} — ${pkr(l.item.price * l.qty)}`)
+      .join("\n");
+    const parts = [
+      `*${shopName}*`,
+      `Invoice ${number}`,
+      new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }),
+      customer ? `Customer: ${customer.name}` : "",
+      "",
+      lines,
+      "",
+      `Subtotal: ${pkr(subtotal)}`,
+      discount > 0 ? `Discount: -${pkr(discount)}` : "",
+      `*Total: ${pkr(total)}*`,
+      payment === "khata" ? `Received: ${pkr(recNum)}` : "",
+      payment === "khata" && remaining > 0 ? `Balance (Khata): ${pkr(remaining)}` : "",
+      "",
+      "Thank you for your business!",
+      shopPhone ? `${shopName} · ${shopPhone}` : shopName,
+      "",
+      "Powered by Oilpeaks",
+    ].filter((l) => l !== "");
+    return parts.join("\n");
+  }
+
+  function sendWhatsApp(number: string) {
+    const num = waNumber(waPhone);
+    const text = encodeURIComponent(invoiceMessage(number));
+    const url = num ? `https://wa.me/${num}?text=${text}` : `https://wa.me/?text=${text}`;
+    window.open(url, "_blank");
+  }
 
   const items = useMemo(() => {
     return catalog.filter((i) => cat === "all" || i.kind === cat).filter((i) =>
@@ -189,8 +238,10 @@ export function PosTerminal({
       amountReceived: recNum,
     });
     setSaving(false);
-    if (res.ok && res.number) setDone(res.number);
-    else setError(res.error ?? "Could not save invoice");
+    if (res.ok && res.number) {
+      setWaPhone(customer?.mobile ?? "");
+      setDone(res.number);
+    } else setError(res.error ?? "Could not save invoice");
   }
 
   return (
@@ -560,8 +611,8 @@ export function PosTerminal({
               disabled={cart.length === 0 || saving}
               className="mt-4 w-full"
             >
-              <MessageCircle className="size-4" />
-              {saving ? "Saving…" : "Complete & Send on WhatsApp"}
+              <Check className="size-4" />
+              {saving ? "Saving…" : "Complete sale"}
             </Button>
             {error && (
               <p className="mt-2 text-center text-xs text-[var(--color-danger)]">
@@ -583,15 +634,35 @@ export function PosTerminal({
               Invoice {done} created
             </h3>
             <p className="mt-1 text-sm text-[var(--color-ink-soft)]">
-              {pkr(total)} ·{" "}
-              {customer
-                ? `Sent to ${customer.name} on WhatsApp`
-                : "Ready to print or share"}
+              {pkr(total)}
               {payment === "khata" && remaining > 0
                 ? ` · ${pkr(remaining)} added to Khata`
                 : ""}
             </p>
-            <div className="mt-5 flex gap-2">
+
+            {/* Send the invoice on WhatsApp */}
+            <div className="mt-4 rounded-xl border border-[var(--color-line)] bg-[#fafbfc] p-3 text-left">
+              <label className="text-xs font-medium text-[var(--color-ink-soft)]">
+                Send invoice on WhatsApp
+              </label>
+              <input
+                value={waPhone}
+                onChange={(e) => setWaPhone(e.target.value)}
+                placeholder="03xx-xxxxxxx"
+                className="mt-1.5 h-10 w-full rounded-lg border border-[var(--color-line)] bg-white px-3 text-sm tnum outline-none focus:border-[var(--color-brand-300)]"
+              />
+              <Button
+                className="mt-2 w-full"
+                onClick={() => done && sendWhatsApp(done)}
+              >
+                <MessageCircle className="size-4" /> Open WhatsApp &amp; send
+              </Button>
+              <p className="mt-1.5 text-[11px] text-[var(--color-ink-faint)]">
+                WhatsApp opens with the invoice ready — just tap send.
+              </p>
+            </div>
+
+            <div className="mt-4 flex gap-2">
               <Button
                 variant="secondary"
                 className="flex-1"

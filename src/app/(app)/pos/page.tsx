@@ -1,15 +1,16 @@
 import { connection } from "next/server";
 import { PosTerminal } from "@/components/pos/pos-terminal";
-import { getCatalog, getCustomersWithVehicles } from "@/db/queries";
+import { getCatalog, getCustomersWithVehicles, getShop } from "@/db/queries";
 import type { CatalogItem, PosCustomer } from "@/lib/pos-data";
 
 export const instant = false;
 
 export default async function PosPage() {
   await connection();
-  const [products, customerRows] = await Promise.all([
+  const [products, customerRows, shop] = await Promise.all([
     getCatalog(),
     getCustomersWithVehicles(),
+    getShop(),
   ]);
 
   const catalog: CatalogItem[] = products.map((p) => ({
@@ -41,5 +42,12 @@ export default async function PosPage() {
       khataBalance: c.khataBalance,
     }));
 
-  return <PosTerminal catalog={catalog} customers={customers} />;
+  return (
+    <PosTerminal
+      catalog={catalog}
+      customers={customers}
+      shopName={shop?.name ?? "Oilpeaks"}
+      shopPhone={shop?.phone ?? ""}
+    />
+  );
 }
