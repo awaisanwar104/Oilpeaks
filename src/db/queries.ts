@@ -1,5 +1,5 @@
 import "server-only";
-import { and, desc, eq, gte, asc, sql } from "drizzle-orm";
+import { and, desc, eq, gte, lte, asc, or, ilike, sql } from "drizzle-orm";
 import { db } from "./index";
 import {
   shops,
@@ -203,20 +203,46 @@ export async function recentInvoices(limit = 20) {
     .limit(limit);
 }
 
-/** One page of invoices, newest first (server-side pagination). */
-export async function invoicesPage(limit: number, offset: number) {
+export type InvoiceFilters = { query?: string; from?: string; to?: string };
+
+function invoiceWhere(shopId: string, f: InvoiceFilters) {
+  const conds = [eq(invoices.shopId, shopId)];
+  const q = f.query?.trim();
+  if (q) {
+    conds.push(or(ilike(invoices.customerName, `%${q}%`), ilike(invoices.number, `%${q}%`))!);
+  }
+  if (f.from) conds.push(gte(invoices.createdAt, new Date(`${f.from}T00:00:00`)));
+  if (f.to) conds.push(lte(invoices.createdAt, new Date(`${f.to}T23:59:59.999`)));
+  return and(...conds);
+}
+
+/** One page of invoices, newest first, with the customer's live khata balance
+ *  (so the table can show a real Paid/Unpaid status). Supports name/date filters. */
+export async function invoicesPage(limit: number, offset: number, filters: InvoiceFilters = {}) {
   const SHOP_ID = await requireShopId();
   return db
-    .select()
+    .select({
+      id: invoices.id,
+      number: invoices.number,
+      customerName: invoices.customerName,
+      customerId: invoices.customerId,
+      total: invoices.total,
+      paymentType: invoices.paymentType,
+      amountReceived: invoices.amountReceived,
+      remaining: invoices.remaining,
+      createdAt: invoices.createdAt,
+      custKhata: customers.khataBalance,
+    })
     .from(invoices)
-    .where(eq(invoices.shopId, SHOP_ID))
+    .leftJoin(customers, eq(invoices.customerId, customers.id))
+    .where(invoiceWhere(SHOP_ID, filters))
     .orderBy(desc(invoices.createdAt))
     .limit(limit)
     .offset(Math.max(0, offset));
 }
 
-/** Totals across all invoices (so stat cards stay correct while paginating). */
-export async function invoiceTotals() {
+/** Totals across invoices (so stat cards stay correct while paginating/filtering). */
+export async function invoiceTotals(filters: InvoiceFilters = {}) {
   const SHOP_ID = await requireShopId();
   const [row, khataRow] = await Promise.all([
     db
@@ -226,7 +252,7 @@ export async function invoiceTotals() {
         collected: sql<number>`coalesce(sum(${invoices.amountReceived}), 0)`,
       })
       .from(invoices)
-      .where(eq(invoices.shopId, SHOP_ID))
+      .where(invoiceWhere(SHOP_ID, filters))
       .then((r) => r[0]),
     // "On Khata" = what customers actually still owe (live balances), so it
     // drops when a repayment is recorded — not the credit originally issued.
@@ -371,4 +397,14 @@ export async function getReceipt(invoiceId: string) {
     .from(invoiceItems)
     .where(eq(invoiceItems.invoiceId, invoiceId));
   return { invoice: inv, shop: shop ?? null, items };
+}
+
+/** All suppliers for the shop (for the Suppliers page). */
+export async function getSuppliers() {
+  const SHOP_ID = await requireShopId();
+  return db
+    .select()
+    .from(suppliers)
+    .where(eq(suppliers.shopId, SHOP_ID))
+    .orderBy(asc(suppliers.name));
 }

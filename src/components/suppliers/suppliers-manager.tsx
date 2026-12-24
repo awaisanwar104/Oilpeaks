@@ -1,0 +1,248 @@
+"use client";
+
+import { useMemo, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { Truck, Plus, Pencil, Trash2, MessageCircle, Search, Phone } from "lucide-react";
+import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Modal } from "@/components/ui/modal";
+import { Field, Input } from "@/components/ui/field";
+import { createSupplier, updateSupplier, deleteSupplier } from "@/app/(app)/suppliers/actions";
+
+export type SupplierRow = {
+  id: string;
+  name: string;
+  mobile: string | null;
+  note: string | null;
+};
+
+function waNumber(raw: string): string {
+  let d = (raw || "").replace(/\D/g, "");
+  if (!d) return "";
+  if (d.startsWith("92")) return d;
+  if (d.startsWith("0")) return "92" + d.slice(1);
+  if (d.length === 10) return "92" + d;
+  return d;
+}
+
+export function SuppliersManager({ suppliers }: { suppliers: SupplierRow[] }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [query, setQuery] = useState("");
+  const [editing, setEditing] = useState<SupplierRow | null>(null);
+  const [adding, setAdding] = useState(false);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return suppliers;
+    return suppliers.filter((s) =>
+      [s.name, s.mobile, s.note].filter(Boolean).some((v) => v!.toLowerCase().includes(q)),
+    );
+  }, [query, suppliers]);
+
+  function message(s: SupplierRow) {
+    const num = waNumber(s.mobile ?? "");
+    if (!num) return;
+    window.open(`https://wa.me/${num}`, "_blank");
+  }
+
+  function remove(s: SupplierRow) {
+    if (!confirm(`Delete supplier "${s.name}"?`)) return;
+    start(async () => {
+      await deleteSupplier(s.id);
+      router.refresh();
+    });
+  }
+
+  return (
+    <div className="space-y-5">
+      <Card>
+        <div className="flex flex-col gap-3 px-5 pt-4 pb-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h3 className="text-[15px] font-semibold tracking-tight text-[var(--color-ink)]">
+              Suppliers
+            </h3>
+            <p className="mt-0.5 text-xs text-[var(--color-ink-faint)]">
+              Your parts &amp; oil suppliers — message them or send a purchase order on WhatsApp
+            </p>
+          </div>
+          <Button size="sm" onClick={() => setAdding(true)}>
+            <Plus className="size-4" /> Add supplier
+          </Button>
+        </div>
+
+        {suppliers.length > 0 && (
+          <div className="border-t border-[var(--color-line)] px-5 py-3">
+            <div className="relative max-w-sm">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--color-ink-faint)]" />
+              <input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search supplier…"
+                className="h-9 w-full rounded-lg border border-[var(--color-line)] bg-white pl-9 pr-3 text-sm outline-none focus:border-[var(--color-brand-300)]"
+              />
+            </div>
+          </div>
+        )}
+
+        {suppliers.length === 0 ? (
+          <div className="grid place-items-center gap-2 border-t border-[var(--color-line)] py-14 text-center">
+            <Truck className="size-7 text-[var(--color-ink-faint)]" />
+            <p className="text-sm text-[var(--color-ink-soft)]">
+              No suppliers yet — add one to send purchase orders on WhatsApp.
+            </p>
+            <Button size="sm" variant="secondary" onClick={() => setAdding(true)}>
+              <Plus className="size-4" /> Add supplier
+            </Button>
+          </div>
+        ) : (
+          <div className="overflow-x-auto border-t border-[var(--color-line)]">
+            <table className="w-full min-w-[640px] text-left">
+              <thead>
+                <tr className="border-b border-[var(--color-line)] text-[11px] uppercase tracking-wide text-[var(--color-ink-faint)]">
+                  <th className="px-5 py-2.5 font-medium">Supplier</th>
+                  <th className="px-3 py-2.5 font-medium">WhatsApp / Phone</th>
+                  <th className="px-3 py-2.5 font-medium">Note</th>
+                  <th className="px-5 py-2.5 text-right font-medium">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.length === 0 && (
+                  <tr>
+                    <td colSpan={4} className="px-5 py-10 text-center text-sm text-[var(--color-ink-soft)]">
+                      No supplier matches “{query}”.
+                    </td>
+                  </tr>
+                )}
+                {filtered.map((s) => (
+                  <tr key={s.id} className="border-b border-[var(--color-line)] last:border-0 hover:bg-[#fafbfc]">
+                    <td className="px-5 py-3 text-[13px] font-semibold text-[var(--color-ink)]">{s.name}</td>
+                    <td className="px-3 py-3 text-[13px] tnum text-[var(--color-ink-soft)]">
+                      {s.mobile ? (
+                        <span className="inline-flex items-center gap-1.5">
+                          <Phone className="size-3.5 text-[var(--color-ink-faint)]" /> {s.mobile}
+                        </span>
+                      ) : (
+                        <span className="text-[var(--color-ink-faint)]">—</span>
+                      )}
+                    </td>
+                    <td className="px-3 py-3 text-[13px] text-[var(--color-ink-faint)]">{s.note || "—"}</td>
+                    <td className="px-5 py-3">
+                      <div className="flex items-center justify-end gap-1">
+                        <button
+                          onClick={() => message(s)}
+                          disabled={!s.mobile}
+                          title="Message on WhatsApp"
+                          className="inline-flex items-center gap-1 rounded-lg bg-[var(--color-brand-600)] px-2.5 py-1.5 text-xs font-medium text-white hover:bg-[var(--color-brand-700)] disabled:opacity-40"
+                        >
+                          <MessageCircle className="size-3.5" /> Message
+                        </button>
+                        <button
+                          onClick={() => setEditing(s)}
+                          title="Edit"
+                          className="grid size-8 place-items-center rounded-lg text-[var(--color-ink-soft)] hover:bg-[#f1f3f6]"
+                        >
+                          <Pencil className="size-4" />
+                        </button>
+                        <button
+                          onClick={() => remove(s)}
+                          disabled={pending}
+                          title="Delete"
+                          className="grid size-8 place-items-center rounded-lg text-[var(--color-ink-faint)] hover:bg-[var(--color-danger-soft)] hover:text-[var(--color-danger)] disabled:opacity-40"
+                        >
+                          <Trash2 className="size-4" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+
+      {(adding || editing) && (
+        <SupplierModal
+          supplier={editing}
+          onClose={() => {
+            setAdding(false);
+            setEditing(null);
+          }}
+          onDone={() => {
+            setAdding(false);
+            setEditing(null);
+            router.refresh();
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function SupplierModal({
+  supplier,
+  onClose,
+  onDone,
+}: {
+  supplier: SupplierRow | null;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const isEdit = Boolean(supplier);
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={isEdit ? "Edit supplier" : "Add supplier"}
+      footer={
+        <>
+          <Button variant="secondary" size="sm" onClick={onClose} disabled={saving}>
+            Cancel
+          </Button>
+          <Button size="sm" type="submit" form="supplier-form" disabled={saving}>
+            {saving ? "Saving…" : isEdit ? "Save" : "Add supplier"}
+          </Button>
+        </>
+      }
+    >
+      <form
+        id="supplier-form"
+        className="flex flex-col gap-3"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.currentTarget);
+          const name = String(fd.get("name") || "").trim();
+          if (!name) { setError("Supplier name is required"); return; }
+          setSaving(true);
+          setError(null);
+          const payload = {
+            name,
+            mobile: String(fd.get("mobile") || "") || null,
+            note: String(fd.get("note") || "") || null,
+          };
+          const r = supplier
+            ? await updateSupplier({ id: supplier.id, ...payload })
+            : await createSupplier(payload);
+          setSaving(false);
+          if (r.ok) onDone();
+          else setError(r.error ?? "Failed");
+        }}
+      >
+        <Field label="Supplier name">
+          <Input name="name" defaultValue={supplier?.name ?? ""} required autoFocus placeholder="e.g. ABC Oil Traders" />
+        </Field>
+        <Field label="WhatsApp number">
+          <Input name="mobile" defaultValue={supplier?.mobile ?? ""} placeholder="03xx-xxxxxxx" />
+        </Field>
+        <Field label="Note (optional)">
+          <Input name="note" defaultValue={supplier?.note ?? ""} placeholder="What they supply, terms…" />
+        </Field>
+        {error && <p className="text-xs font-medium text-[var(--color-danger)]">{error}</p>}
+      </form>
+    </Modal>
+  );
+}
