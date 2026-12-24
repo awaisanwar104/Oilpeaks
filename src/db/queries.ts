@@ -88,7 +88,10 @@ export async function getDashboard() {
       .where(eq(customers.shopId, SHOP_ID))
       .orderBy(asc(vehicles.nextServiceAt)),
     db
-      .select({ c: sql<number>`count(*)` })
+      .select({
+        c: sql<number>`count(*)`,
+        outstanding: sql<number>`coalesce(sum(${customers.khataBalance}), 0)`,
+      })
       .from(customers)
       .where(and(eq(customers.shopId, SHOP_ID), sql`${customers.khataBalance} > 0`)),
   ]);
@@ -109,6 +112,7 @@ export async function getDashboard() {
   ).length;
 
   const pendingKhata = Number(pendingRows[0].c);
+  const outstandingKhata = Number(pendingRows[0].outstanding);
 
   return {
     kpis: {
@@ -122,6 +126,7 @@ export async function getDashboard() {
     lowStock,
     schedule: veh.slice(0, 6),
     pendingKhata,
+    outstandingKhata,
     bays: veh.slice(0, 2), // vehicles currently in service (demo)
   };
 }

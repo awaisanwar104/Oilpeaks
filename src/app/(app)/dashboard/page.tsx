@@ -96,7 +96,7 @@ export default async function DashboardPage() {
           <KhataPayments
             data={{
               collected: data.kpis.collected,
-              credit: data.kpis.creditToday,
+              credit: data.outstandingKhata,
               pendingAccounts: data.pendingKhata,
             }}
           />
