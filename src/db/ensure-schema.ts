@@ -43,6 +43,27 @@ const STATEMENTS: string[] = [
   `ALTER TABLE "shops" ADD COLUMN IF NOT EXISTS "address" text`,
   `ALTER TABLE "shops" ADD COLUMN IF NOT EXISTS "ntn" text`,
   `ALTER TABLE "shops" ADD COLUMN IF NOT EXISTS "logo_url" text`,
+  `ALTER TABLE "shops" ADD COLUMN IF NOT EXISTS "bay_count" integer NOT NULL DEFAULT 3`,
+  // Suppliers (for purchase orders) and active service-bay sessions.
+  `CREATE TABLE IF NOT EXISTS "suppliers" (
+     "id" text PRIMARY KEY NOT NULL,
+     "shop_id" text NOT NULL,
+     "name" text NOT NULL,
+     "mobile" text,
+     "note" text,
+     "created_at" timestamptz DEFAULT now() NOT NULL
+   )`,
+  `CREATE TABLE IF NOT EXISTS "bay_sessions" (
+     "id" text PRIMARY KEY NOT NULL,
+     "shop_id" text NOT NULL,
+     "bay_no" integer NOT NULL,
+     "customer_id" text,
+     "label" text NOT NULL,
+     "note" text,
+     "started_at" timestamptz DEFAULT now() NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS "suppliers_shop_idx" ON "suppliers" ("shop_id")`,
+  `CREATE INDEX IF NOT EXISTS "bay_sessions_shop_idx" ON "bay_sessions" ("shop_id")`,
   // Backfill categories from each product's legacy "kind".
   `INSERT INTO "categories" ("id", "shop_id", "name", "is_service", "sort_order")
    SELECT DISTINCT 'cat_' || md5(p.shop_id || '|' || p.kind), p.shop_id,
@@ -81,7 +102,9 @@ async function run(): Promise<void> {
   let schemaCurrent = false;
   try {
     await db.execute(sql`select "category_id", "brand_id" from "products" limit 0`);
-    await db.execute(sql`select "logo_url" from "shops" limit 0`);
+    await db.execute(sql`select "logo_url", "bay_count" from "shops" limit 0`);
+    await db.execute(sql`select 1 from "suppliers" limit 0`);
+    await db.execute(sql`select 1 from "bay_sessions" limit 0`);
     schemaCurrent = true;
   } catch {
     // Column missing (or table empty of these columns) -> apply the upgrade.

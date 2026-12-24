@@ -11,6 +11,8 @@ import {
   invoices,
   invoiceItems,
   expenses,
+  suppliers,
+  baySessions,
 } from "./schema";
 import { requireShopId } from "@/lib/auth";
 
@@ -64,37 +66,56 @@ export async function getDashboard() {
 
   // Independent queries run in parallel — on the Neon HTTP driver each query
   // is its own round trip, so sequential awaits are the main source of lag.
-  const [todays, prods, veh, pendingRows] = await Promise.all([
-    db
-      .select()
-      .from(invoices)
-      .where(and(eq(invoices.shopId, SHOP_ID), gte(invoices.createdAt, new Date(todaySec * 1000)))),
-    db.select().from(products).where(eq(products.shopId, SHOP_ID)),
-    db
-      .select({
-        customer: customers.name,
-        mobile: customers.mobile,
-        khataBalance: customers.khataBalance,
-        plate: vehicles.plate,
-        make: vehicles.make,
-        model: vehicles.model,
-        oilGrade: vehicles.oilGrade,
-        nextServiceAt: vehicles.nextServiceAt,
-        lastServiceAt: vehicles.lastServiceAt,
-        vid: vehicles.id,
-      })
-      .from(vehicles)
-      .innerJoin(customers, eq(vehicles.customerId, customers.id))
-      .where(eq(customers.shopId, SHOP_ID))
-      .orderBy(asc(vehicles.nextServiceAt)),
-    db
-      .select({
-        c: sql<number>`count(*)`,
-        outstanding: sql<number>`coalesce(sum(${customers.khataBalance}), 0)`,
-      })
-      .from(customers)
-      .where(and(eq(customers.shopId, SHOP_ID), sql`${customers.khataBalance} > 0`)),
-  ]);
+  const [todays, prods, veh, pendingRows, shopRow, recentCustomers, bayRows, supplierRows] =
+    await Promise.all([
+      db
+        .select()
+        .from(invoices)
+        .where(and(eq(invoices.shopId, SHOP_ID), gte(invoices.createdAt, new Date(todaySec * 1000)))),
+      db.select().from(products).where(eq(products.shopId, SHOP_ID)),
+      db
+        .select({
+          cid: customers.id,
+          customer: customers.name,
+          mobile: customers.mobile,
+          khataBalance: customers.khataBalance,
+          plate: vehicles.plate,
+          make: vehicles.make,
+          model: vehicles.model,
+          oilGrade: vehicles.oilGrade,
+          nextServiceAt: vehicles.nextServiceAt,
+          lastServiceAt: vehicles.lastServiceAt,
+          vid: vehicles.id,
+        })
+        .from(vehicles)
+        .innerJoin(customers, eq(vehicles.customerId, customers.id))
+        .where(eq(customers.shopId, SHOP_ID))
+        .orderBy(asc(vehicles.nextServiceAt)),
+      db
+        .select({
+          c: sql<number>`count(*)`,
+          outstanding: sql<number>`coalesce(sum(${customers.khataBalance}), 0)`,
+        })
+        .from(customers)
+        .where(and(eq(customers.shopId, SHOP_ID), sql`${customers.khataBalance} > 0`)),
+      db.select().from(shops).where(eq(shops.id, SHOP_ID)).limit(1),
+      db
+        .select()
+        .from(customers)
+        .where(eq(customers.shopId, SHOP_ID))
+        .orderBy(desc(customers.createdAt))
+        .limit(50),
+      db
+        .select()
+        .from(baySessions)
+        .where(eq(baySessions.shopId, SHOP_ID))
+        .orderBy(asc(baySessions.bayNo)),
+      db
+        .select()
+        .from(suppliers)
+        .where(eq(suppliers.shopId, SHOP_ID))
+        .orderBy(asc(suppliers.name)),
+    ]);
 
   const todaySales = todays.reduce((s, i) => s + i.total, 0);
   const collected = todays.reduce((s, i) => s + i.amountReceived, 0);
@@ -114,6 +135,31 @@ export async function getDashboard() {
   const pendingKhata = Number(pendingRows[0].c);
   const outstandingKhata = Number(pendingRows[0].outstanding);
 
+  // First (soonest-service) vehicle per customer, for the schedule rows.
+  const vehByCustomer = new Map<string, (typeof veh)[number]>();
+  for (const v of veh) {
+    if (v.cid && !vehByCustomer.has(v.cid)) vehByCustomer.set(v.cid, v);
+  }
+  const schedule = recentCustomers.map((c) => {
+    const v = vehByCustomer.get(c.id);
+    return {
+      cid: c.id,
+      customer: c.name,
+      mobile: c.mobile,
+      createdAt: c.createdAt,
+      plate: v?.plate ?? null,
+      make: v?.make ?? null,
+      model: v?.model ?? null,
+      oilGrade: v?.oilGrade ?? null,
+      nextServiceAt: v?.nextServiceAt ?? null,
+      lastServiceAt: v?.lastServiceAt ?? null,
+      vid: v?.vid ?? null,
+    };
+  });
+
+  const bayCount = shopRow[0]?.bayCount ?? 3;
+  const shopName = shopRow[0]?.name ?? "Oilpeaks";
+
   return {
     kpis: {
       todaySales,
@@ -124,10 +170,26 @@ export async function getDashboard() {
       lowStockCount: lowStock.length,
     },
     lowStock,
-    schedule: veh.slice(0, 6),
+    schedule,
     pendingKhata,
     outstandingKhata,
-    bays: veh.slice(0, 2), // vehicles currently in service (demo)
+    bayCount,
+    shopName,
+    baySessions: bayRows,
+    customers: recentCustomers.map((c) => ({
+      id: c.id,
+      name: c.name,
+      mobile: c.mobile,
+      plate: vehByCustomer.get(c.id)?.plate ?? null,
+    })),
+    suppliers: supplierRows,
+    products: prods.map((p) => ({
+      id: p.id,
+      name: p.name,
+      pack: p.pack,
+      stock: p.stock,
+      isService: p.isService,
+    })),
   };
 }
 

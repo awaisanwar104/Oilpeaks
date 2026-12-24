@@ -1,10 +1,20 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { MessageCircle, Clock, AlertCircle, ArrowRight } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { type ScheduleRow } from "@/lib/mock-data";
+
+function waNumber(raw: string): string {
+  let d = (raw || "").replace(/\D/g, "");
+  if (!d) return "";
+  if (d.startsWith("92")) return d;
+  if (d.startsWith("0")) return "92" + d.slice(1);
+  if (d.length === 10) return "92" + d;
+  return d;
+}
 
 const TABS = [
   { key: "all", label: "All" },
@@ -46,9 +56,30 @@ function StatusPill({ row }: { row: ScheduleRow }) {
   );
 }
 
-export function ServiceSchedule({ data }: { data: ScheduleRow[] }) {
+export function ServiceSchedule({
+  data,
+  shopName = "Oilpeaks",
+}: {
+  data: ScheduleRow[];
+  shopName?: string;
+}) {
   const [tab, setTab] = useState<TabKey>("all");
-  const rows = tab === "all" ? data : data.filter((r) => r.group === tab);
+  const rows =
+    tab === "all"
+      ? data
+      : data.filter((r) => (tab === "due-soon" ? r.isDueSoon : r.isNew));
+
+  function remind(row: ScheduleRow) {
+    const num = waNumber(row.mobile);
+    const msg =
+      `Hi ${row.customer}, this is a reminder from ${shopName}` +
+      (row.vehicle ? ` about your ${row.vehicle}` : "") +
+      `. Your next service is due${row.nextVisit && row.nextVisit !== "—" ? ` on ${row.nextVisit}` : " soon"}. ` +
+      `Please visit us or reply to book a slot. Thank you!`;
+    const text = encodeURIComponent(msg);
+    const url = num ? `https://wa.me/${num}?text=${text}` : `https://wa.me/?text=${text}`;
+    window.open(url, "_blank");
+  }
 
   return (
     <Card>
@@ -96,6 +127,17 @@ export function ServiceSchedule({ data }: { data: ScheduleRow[] }) {
             </tr>
           </thead>
           <tbody>
+            {rows.length === 0 && (
+              <tr>
+                <td colSpan={5} className="px-5 py-10 text-center text-sm text-[var(--color-ink-soft)]">
+                  {tab === "due-soon"
+                    ? "No services due in the next 7 days."
+                    : tab === "new"
+                      ? "No new customers in the last 30 days."
+                      : "No customers yet — they appear here after their first invoice."}
+                </td>
+              </tr>
+            )}
             {rows.map((row) => (
               <tr
                 key={row.id}
@@ -136,15 +178,13 @@ export function ServiceSchedule({ data }: { data: ScheduleRow[] }) {
                   <StatusPill row={row} />
                 </td>
                 <td className="px-5 py-3.5 text-right">
-                  {row.status === "whatsapp" ? (
-                    <button className="rounded-lg border border-[var(--color-line-strong)] px-3 py-1.5 text-xs font-medium text-[var(--color-ink-soft)] transition-colors hover:bg-[#f1f3f6] hover:text-[var(--color-ink)]">
-                      Details
-                    </button>
-                  ) : (
-                    <button className="inline-flex items-center gap-1 rounded-lg bg-[var(--color-brand-600)] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[var(--color-brand-700)]">
-                      <MessageCircle className="size-3.5" /> Remind
-                    </button>
-                  )}
+                  <button
+                    onClick={() => remind(row)}
+                    disabled={!row.mobile || row.mobile === "—"}
+                    className="inline-flex items-center gap-1 rounded-lg bg-[var(--color-brand-600)] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[var(--color-brand-700)] disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    <MessageCircle className="size-3.5" /> Remind
+                  </button>
                 </td>
               </tr>
             ))}
@@ -156,9 +196,12 @@ export function ServiceSchedule({ data }: { data: ScheduleRow[] }) {
         <span className="text-xs text-[var(--color-ink-faint)]">
           Showing {rows.length} of {data.length}
         </span>
-        <button className="inline-flex items-center gap-1 text-[13px] font-medium text-[var(--color-brand-600)] hover:text-[var(--color-brand-700)]">
-          View all reminders <ArrowRight className="size-3.5" />
-        </button>
+        <Link
+          href="/vehicles"
+          className="inline-flex items-center gap-1 text-[13px] font-medium text-[var(--color-brand-600)] hover:text-[var(--color-brand-700)]"
+        >
+          View all customers <ArrowRight className="size-3.5" />
+        </Link>
       </div>
     </Card>
   );

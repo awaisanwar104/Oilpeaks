@@ -14,7 +14,9 @@ export type ScheduleRow = {
   mileage: string;
   status: ReminderStatus;
   statusLabel: string;
-  group: "due-soon" | "new";
+  group?: "due-soon" | "new";
+  isDueSoon?: boolean;
+  isNew?: boolean;
 };
 
 export type Bay = {

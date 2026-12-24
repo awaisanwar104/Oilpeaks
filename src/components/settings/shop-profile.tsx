@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Store, Phone, User, Pencil, MapPin, Hash, ImageIcon, Upload, Trash2 } from "lucide-react";
+import { Store, Phone, User, Pencil, MapPin, Hash, ImageIcon, Upload, Trash2, LayoutGrid } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
@@ -94,6 +94,7 @@ export function ShopProfile({ shop }: { shop: Shop | undefined }) {
         <Row icon={Phone} label="Phone" value={shop?.phone ?? "—"} />
         <Row icon={MapPin} label="Address" value={shop?.address ?? "—"} />
         <Row icon={Hash} label="NTN / Tax no." value={shop?.ntn ?? "—"} />
+        <Row icon={LayoutGrid} label="Service bays" value={shop?.bayCount ?? 3} />
         <Row icon={User} label="Signed in as" value="Manager" />
       </div>
 
@@ -123,6 +124,7 @@ export function ShopProfile({ shop }: { shop: Shop | undefined }) {
                 address: String(fd.get("address") || "") || null,
                 ntn: String(fd.get("ntn") || "") || null,
                 logoUrl: logo, // undefined keeps existing; "" clears; string sets
+                bayCount: Number(fd.get("bayCount") || 3),
               });
               if (!r.ok) setError(r.error ?? "Failed");
               else { setOpen(false); router.refresh(); }
@@ -170,6 +172,15 @@ export function ShopProfile({ shop }: { shop: Shop | undefined }) {
           </Field>
           <Field label="NTN / Tax number (optional)">
             <Input name="ntn" defaultValue={shop?.ntn ?? ""} placeholder="e.g. 1234567-8" />
+          </Field>
+          <Field label="Number of service bays">
+            <Input
+              name="bayCount"
+              type="number"
+              min={1}
+              max={12}
+              defaultValue={String(shop?.bayCount ?? 3)}
+            />
           </Field>
           {error && <p className="text-xs font-medium text-[var(--color-danger)]">{error}</p>}
         </form>

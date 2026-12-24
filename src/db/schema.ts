@@ -22,6 +22,7 @@ export const shops = pgTable("shops", {
   address: text("address"),
   ntn: text("ntn"),
   logoUrl: text("logo_url"),
+  bayCount: integer("bay_count").notNull().default(3),
   messagingCredits: doublePrecision("messaging_credits").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
@@ -161,10 +162,40 @@ export const expenses = pgTable("expenses", {
     .defaultNow(),
 }, (t) => [index("expenses_shop_idx").on(t.shopId)]);
 
+export const suppliers = pgTable("suppliers", {
+  id: text("id").primaryKey(),
+  shopId: text("shop_id")
+    .notNull()
+    .references(() => shops.id),
+  name: text("name").notNull(),
+  mobile: text("mobile"),
+  note: text("note"),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+}, (t) => [index("suppliers_shop_idx").on(t.shopId)]);
+
+// A car currently occupying a service bay (live tracker on the dashboard).
+export const baySessions = pgTable("bay_sessions", {
+  id: text("id").primaryKey(),
+  shopId: text("shop_id")
+    .notNull()
+    .references(() => shops.id),
+  bayNo: integer("bay_no").notNull(),
+  customerId: text("customer_id").references(() => customers.id),
+  label: text("label").notNull(), // plate or customer name shown on the bay
+  note: text("note"),
+  startedAt: timestamp("started_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+}, (t) => [index("bay_sessions_shop_idx").on(t.shopId)]);
+
 // keep a reference so `sql` import is always used across dialects
 export const _now = sql`now()`;
 
 export type Shop = typeof shops.$inferSelect;
+export type Supplier = typeof suppliers.$inferSelect;
+export type BaySession = typeof baySessions.$inferSelect;
 export type User = typeof users.$inferSelect;
 export type Customer = typeof customers.$inferSelect;
 export type Vehicle = typeof vehicles.$inferSelect;
