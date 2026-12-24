@@ -66,7 +66,7 @@ export async function getDashboard() {
 
   // Independent queries run in parallel — on the Neon HTTP driver each query
   // is its own round trip, so sequential awaits are the main source of lag.
-  const [todays, prods, veh, pendingRows, shopRow, recentCustomers, bayRows, supplierRows] =
+  const [todays, prods, veh, pendingRows, shopRow, recentCustomers, bayRows, supplierRows, outstandingKhata] =
     await Promise.all([
       db
         .select()
@@ -115,6 +115,7 @@ export async function getDashboard() {
         .from(suppliers)
         .where(eq(suppliers.shopId, SHOP_ID))
         .orderBy(asc(suppliers.name)),
+      khataOutstanding(SHOP_ID),
     ]);
 
   const todaySales = todays.reduce((s, i) => s + i.total, 0);
@@ -133,7 +134,6 @@ export async function getDashboard() {
   ).length;
 
   const pendingKhata = Number(pendingRows[0].c);
-  const outstandingKhata = Number(pendingRows[0].outstanding);
 
   // First (soonest-service) vehicle per customer, for the schedule rows.
   const vehByCustomer = new Map<string, (typeof veh)[number]>();
@@ -205,6 +205,32 @@ export async function recentInvoices(limit = 20) {
 
 export type InvoiceFilters = { query?: string; from?: string; to?: string };
 
+/** Live khata outstanding for a shop = balances owed by customers with a record
+ *  PLUS unpaid khata billed to a "Walk-in" (no linked customer — that debt lives
+ *  only on the invoice). Used everywhere so every page's figures reconcile. */
+async function khataOutstanding(shopId: string): Promise<number> {
+  const [custRow, walkinRow] = await Promise.all([
+    db
+      .select({ o: sql<number>`coalesce(sum(${customers.khataBalance}), 0)` })
+      .from(customers)
+      .where(and(eq(customers.shopId, shopId), sql`${customers.khataBalance} > 0`))
+      .then((r) => r[0]),
+    db
+      .select({ o: sql<number>`coalesce(sum(${invoices.remaining}), 0)` })
+      .from(invoices)
+      .where(
+        and(
+          eq(invoices.shopId, shopId),
+          eq(invoices.paymentType, "khata"),
+          sql`${invoices.customerId} is null`,
+          sql`${invoices.remaining} > 0`,
+        ),
+      )
+      .then((r) => r[0]),
+  ]);
+  return Number(custRow?.o ?? 0) + Number(walkinRow?.o ?? 0);
+}
+
 function invoiceWhere(shopId: string, f: InvoiceFilters) {
   const conds = [eq(invoices.shopId, shopId)];
   const q = f.query?.trim();
@@ -244,31 +270,28 @@ export async function invoicesPage(limit: number, offset: number, filters: Invoi
 /** Totals across invoices (so stat cards stay correct while paginating/filtering). */
 export async function invoiceTotals(filters: InvoiceFilters = {}) {
   const SHOP_ID = await requireShopId();
-  const [row, khataRow] = await Promise.all([
+  const [row, onKhata] = await Promise.all([
     db
       .select({
         count: sql<number>`count(*)`,
         total: sql<number>`coalesce(sum(${invoices.total}), 0)`,
-        collected: sql<number>`coalesce(sum(${invoices.amountReceived}), 0)`,
       })
       .from(invoices)
       .where(invoiceWhere(SHOP_ID, filters))
       .then((r) => r[0]),
-    // "On Khata" = what customers actually still owe (live balances), so it
-    // drops when a repayment is recorded — not the credit originally issued.
-    db
-      .select({
-        outstanding: sql<number>`coalesce(sum(${customers.khataBalance}), 0)`,
-      })
-      .from(customers)
-      .where(and(eq(customers.shopId, SHOP_ID), sql`${customers.khataBalance} > 0`))
-      .then((r) => r[0]),
+    khataOutstanding(SHOP_ID),
   ]);
+  const total = Number(row.total);
+  // Every rupee of sales is either still owed on khata or has been collected
+  // (at the till, or later when a khata balance is cleared). So "Collected" is
+  // simply sales minus what's still outstanding — this reconciles the cards and
+  // reflects khata repayments that the invoice's frozen amountReceived misses.
+  const collected = Math.max(0, total - onKhata);
   return {
     count: Number(row.count),
-    total: Number(row.total),
-    collected: Number(row.collected),
-    onKhata: Number(khataRow?.outstanding ?? 0),
+    total,
+    collected,
+    onKhata,
   };
 }
 
@@ -336,17 +359,11 @@ export async function getAnalytics() {
     .orderBy(desc(invoices.createdAt));
 
   const totalSales = inv.reduce((s, i) => s + i.total, 0);
-  const totalCollected = inv.reduce((s, i) => s + i.amountReceived, 0);
-  // Outstanding Khata = what customers actually still owe (their live
-  // balances), not the credit originally issued on invoices — so it drops
-  // when a repayment is recorded on the Khata page.
-  const khataRows = await db
-    .select({
-      outstanding: sql<number>`coalesce(sum(${customers.khataBalance}), 0)`,
-    })
-    .from(customers)
-    .where(and(eq(customers.shopId, SHOP_ID), sql`${customers.khataBalance} > 0`));
-  const outstanding = Number(khataRows[0]?.outstanding ?? 0);
+  // Outstanding Khata = customer balances still owed PLUS unpaid walk-in khata
+  // (same reconciling definition the Incomes page uses). Collected is then just
+  // sales minus what's still outstanding, so it counts later khata repayments.
+  const outstanding = await khataOutstanding(SHOP_ID);
+  const totalCollected = Math.max(0, totalSales - outstanding);
 
   const items = await db
     .select({
