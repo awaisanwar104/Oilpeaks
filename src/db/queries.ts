@@ -274,3 +274,19 @@ export async function getAnalytics() {
     recent: inv.slice(0, 8),
   };
 }
+
+/**
+ * Public, unauthenticated receipt lookup by invoice id (UUID).
+ * Used by the shareable /receipt/[id] page so a customer can open the link
+ * from WhatsApp without signing in. The id is an unguessable UUID.
+ */
+export async function getReceipt(invoiceId: string) {
+  const [inv] = await db.select().from(invoices).where(eq(invoices.id, invoiceId)).limit(1);
+  if (!inv) return null;
+  const [shop] = await db.select().from(shops).where(eq(shops.id, inv.shopId)).limit(1);
+  const items = await db
+    .select()
+    .from(invoiceItems)
+    .where(eq(invoiceItems.invoiceId, invoiceId));
+  return { invoice: inv, shop: shop ?? null, items };
+}

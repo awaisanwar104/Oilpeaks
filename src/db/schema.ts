@@ -19,6 +19,9 @@ export const shops = pgTable("shops", {
   name: text("name").notNull(),
   brand: text("brand").notNull().default("Oilpeaks"),
   phone: text("phone"),
+  address: text("address"),
+  ntn: text("ntn"),
+  logoUrl: text("logo_url"),
   messagingCredits: doublePrecision("messaging_credits").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()

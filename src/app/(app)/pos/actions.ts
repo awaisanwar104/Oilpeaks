@@ -92,6 +92,7 @@ export type NewInvoiceInput = {
 
 export type NewInvoiceResult = {
   ok: boolean;
+  id?: string;
   number?: string;
   total?: number;
   remaining?: number;
@@ -213,7 +214,7 @@ export async function createInvoice(
     revalidatePath("/products");
     revalidatePath("/pos");
 
-    return { ok: true, number, total, remaining };
+    return { ok: true, id, number, total, remaining };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Failed" };
   }

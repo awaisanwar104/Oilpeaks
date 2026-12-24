@@ -39,6 +39,10 @@ const STATEMENTS: string[] = [
    )`,
   `ALTER TABLE "products" ADD COLUMN IF NOT EXISTS "category_id" text`,
   `ALTER TABLE "products" ADD COLUMN IF NOT EXISTS "brand_id" text`,
+  // Branded-receipt fields on the shop.
+  `ALTER TABLE "shops" ADD COLUMN IF NOT EXISTS "address" text`,
+  `ALTER TABLE "shops" ADD COLUMN IF NOT EXISTS "ntn" text`,
+  `ALTER TABLE "shops" ADD COLUMN IF NOT EXISTS "logo_url" text`,
   // Backfill categories from each product's legacy "kind".
   `INSERT INTO "categories" ("id", "shop_id", "name", "is_service", "sort_order")
    SELECT DISTINCT 'cat_' || md5(p.shop_id || '|' || p.kind), p.shop_id,
@@ -77,6 +81,7 @@ async function run(): Promise<void> {
   let schemaCurrent = false;
   try {
     await db.execute(sql`select "category_id", "brand_id" from "products" limit 0`);
+    await db.execute(sql`select "logo_url" from "shops" limit 0`);
     schemaCurrent = true;
   } catch {
     // Column missing (or table empty of these columns) -> apply the upgrade.

@@ -11,14 +11,27 @@ export type ActionResult = { ok: boolean; error?: string };
 export async function updateShop(input: {
   name: string;
   phone: string | null;
+  address?: string | null;
+  ntn?: string | null;
+  logoUrl?: string | null;
 }): Promise<ActionResult> {
   try {
     const SHOP_ID = await requireShopId();
     const name = input.name?.trim();
     if (!name) return { ok: false, error: "Shop name is required" };
+    // Guard against an oversized logo bloating the row (data URLs).
+    if (input.logoUrl && input.logoUrl.length > 700_000) {
+      return { ok: false, error: "Logo is too large — use an image under ~500 KB." };
+    }
     await db
       .update(shops)
-      .set({ name, phone: input.phone?.trim() || null })
+      .set({
+        name,
+        phone: input.phone?.trim() || null,
+        address: input.address?.trim() || null,
+        ntn: input.ntn?.trim() || null,
+        ...(input.logoUrl !== undefined ? { logoUrl: input.logoUrl || null } : {}),
+      })
       .where(eq(shops.id, SHOP_ID));
     revalidatePath("/settings");
     revalidatePath("/dashboard");
