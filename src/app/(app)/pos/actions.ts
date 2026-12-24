@@ -63,6 +63,8 @@ export async function createPosCustomer(input: {
     revalidatePath("/vehicles");
     revalidatePath("/dashboard");
     revalidatePath("/pos");
+    revalidatePath("/analytics");
+    revalidatePath("/incomes");
 
     return {
       ok: true,
@@ -213,6 +215,8 @@ export async function createInvoice(
     revalidatePath("/dashboard");
     revalidatePath("/products");
     revalidatePath("/pos");
+    revalidatePath("/analytics");
+    revalidatePath("/incomes");
 
     return { ok: true, id, number, total, remaining };
   } catch (e) {

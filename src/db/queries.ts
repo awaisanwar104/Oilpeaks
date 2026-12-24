@@ -156,20 +156,31 @@ export async function invoicesPage(limit: number, offset: number) {
 /** Totals across all invoices (so stat cards stay correct while paginating). */
 export async function invoiceTotals() {
   const SHOP_ID = await requireShopId();
-  const [row] = await db
-    .select({
-      count: sql<number>`count(*)`,
-      total: sql<number>`coalesce(sum(${invoices.total}), 0)`,
-      collected: sql<number>`coalesce(sum(${invoices.amountReceived}), 0)`,
-      onKhata: sql<number>`coalesce(sum(${invoices.remaining}), 0)`,
-    })
-    .from(invoices)
-    .where(eq(invoices.shopId, SHOP_ID));
+  const [row, khataRow] = await Promise.all([
+    db
+      .select({
+        count: sql<number>`count(*)`,
+        total: sql<number>`coalesce(sum(${invoices.total}), 0)`,
+        collected: sql<number>`coalesce(sum(${invoices.amountReceived}), 0)`,
+      })
+      .from(invoices)
+      .where(eq(invoices.shopId, SHOP_ID))
+      .then((r) => r[0]),
+    // "On Khata" = what customers actually still owe (live balances), so it
+    // drops when a repayment is recorded — not the credit originally issued.
+    db
+      .select({
+        outstanding: sql<number>`coalesce(sum(${customers.khataBalance}), 0)`,
+      })
+      .from(customers)
+      .where(and(eq(customers.shopId, SHOP_ID), sql`${customers.khataBalance} > 0`))
+      .then((r) => r[0]),
+  ]);
   return {
     count: Number(row.count),
     total: Number(row.total),
     collected: Number(row.collected),
-    onKhata: Number(row.onKhata),
+    onKhata: Number(khataRow?.outstanding ?? 0),
   };
 }
 
@@ -238,7 +249,16 @@ export async function getAnalytics() {
 
   const totalSales = inv.reduce((s, i) => s + i.total, 0);
   const totalCollected = inv.reduce((s, i) => s + i.amountReceived, 0);
-  const outstanding = inv.reduce((s, i) => s + i.remaining, 0);
+  // Outstanding Khata = what customers actually still owe (their live
+  // balances), not the credit originally issued on invoices — so it drops
+  // when a repayment is recorded on the Khata page.
+  const khataRows = await db
+    .select({
+      outstanding: sql<number>`coalesce(sum(${customers.khataBalance}), 0)`,
+    })
+    .from(customers)
+    .where(and(eq(customers.shopId, SHOP_ID), sql`${customers.khataBalance} > 0`));
+  const outstanding = Number(khataRows[0]?.outstanding ?? 0);
 
   const items = await db
     .select({
