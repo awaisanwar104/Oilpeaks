@@ -62,41 +62,45 @@ export async function getDashboard() {
   const SHOP_ID = await requireShopId();
   const todaySec = startOfTodaySec();
 
-  const todays = await db
-    .select()
-    .from(invoices)
-    .where(and(eq(invoices.shopId, SHOP_ID), gte(invoices.createdAt, new Date(todaySec * 1000))));
+  // Independent queries run in parallel — on the Neon HTTP driver each query
+  // is its own round trip, so sequential awaits are the main source of lag.
+  const [todays, prods, veh, pendingRows] = await Promise.all([
+    db
+      .select()
+      .from(invoices)
+      .where(and(eq(invoices.shopId, SHOP_ID), gte(invoices.createdAt, new Date(todaySec * 1000)))),
+    db.select().from(products).where(eq(products.shopId, SHOP_ID)),
+    db
+      .select({
+        customer: customers.name,
+        mobile: customers.mobile,
+        khataBalance: customers.khataBalance,
+        plate: vehicles.plate,
+        make: vehicles.make,
+        model: vehicles.model,
+        oilGrade: vehicles.oilGrade,
+        nextServiceAt: vehicles.nextServiceAt,
+        lastServiceAt: vehicles.lastServiceAt,
+        vid: vehicles.id,
+      })
+      .from(vehicles)
+      .innerJoin(customers, eq(vehicles.customerId, customers.id))
+      .where(eq(customers.shopId, SHOP_ID))
+      .orderBy(asc(vehicles.nextServiceAt)),
+    db
+      .select({ c: sql<number>`count(*)` })
+      .from(customers)
+      .where(and(eq(customers.shopId, SHOP_ID), sql`${customers.khataBalance} > 0`)),
+  ]);
 
   const todaySales = todays.reduce((s, i) => s + i.total, 0);
   const collected = todays.reduce((s, i) => s + i.amountReceived, 0);
   const creditToday = todays.reduce((s, i) => s + i.remaining, 0);
   const vehiclesServiced = todays.length;
 
-  const prods = await db
-    .select()
-    .from(products)
-    .where(eq(products.shopId, SHOP_ID));
   const lowStock = prods
     .filter((p) => !p.isService && p.stock < p.minStock)
     .sort((a, b) => a.stock - b.stock);
-
-  const veh = await db
-    .select({
-      customer: customers.name,
-      mobile: customers.mobile,
-      khataBalance: customers.khataBalance,
-      plate: vehicles.plate,
-      make: vehicles.make,
-      model: vehicles.model,
-      oilGrade: vehicles.oilGrade,
-      nextServiceAt: vehicles.nextServiceAt,
-      lastServiceAt: vehicles.lastServiceAt,
-      vid: vehicles.id,
-    })
-    .from(vehicles)
-    .innerJoin(customers, eq(vehicles.customerId, customers.id))
-    .where(eq(customers.shopId, SHOP_ID))
-    .orderBy(asc(vehicles.nextServiceAt));
 
   const now = Date.now();
   const weekAhead = now + 7 * 86400_000;
@@ -104,16 +108,7 @@ export async function getDashboard() {
     (v) => v.nextServiceAt && v.nextServiceAt.getTime() <= weekAhead,
   ).length;
 
-  const pendingKhata = Number(
-    (
-      await db
-        .select({ c: sql<number>`count(*)` })
-        .from(customers)
-        .where(
-          and(eq(customers.shopId, SHOP_ID), sql`${customers.khataBalance} > 0`),
-        )
-    )[0].c,
-  );
+  const pendingKhata = Number(pendingRows[0].c);
 
   return {
     kpis: {
@@ -139,6 +134,38 @@ export async function recentInvoices(limit = 20) {
     .where(eq(invoices.shopId, SHOP_ID))
     .orderBy(desc(invoices.createdAt))
     .limit(limit);
+}
+
+/** One page of invoices, newest first (server-side pagination). */
+export async function invoicesPage(limit: number, offset: number) {
+  const SHOP_ID = await requireShopId();
+  return db
+    .select()
+    .from(invoices)
+    .where(eq(invoices.shopId, SHOP_ID))
+    .orderBy(desc(invoices.createdAt))
+    .limit(limit)
+    .offset(Math.max(0, offset));
+}
+
+/** Totals across all invoices (so stat cards stay correct while paginating). */
+export async function invoiceTotals() {
+  const SHOP_ID = await requireShopId();
+  const [row] = await db
+    .select({
+      count: sql<number>`count(*)`,
+      total: sql<number>`coalesce(sum(${invoices.total}), 0)`,
+      collected: sql<number>`coalesce(sum(${invoices.amountReceived}), 0)`,
+      onKhata: sql<number>`coalesce(sum(${invoices.remaining}), 0)`,
+    })
+    .from(invoices)
+    .where(eq(invoices.shopId, SHOP_ID));
+  return {
+    count: Number(row.count),
+    total: Number(row.total),
+    collected: Number(row.collected),
+    onKhata: Number(row.onKhata),
+  };
 }
 
 export async function getProducts() {

@@ -1,7 +1,7 @@
 "use server";
 
 import { randomUUID } from "crypto";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { invoices, invoiceItems, products, customers } from "@/db/schema";
@@ -30,6 +30,33 @@ export async function createInvoice(
   try {
     const SHOP_ID = await requireShopId();
     if (!input.items.length) return { ok: false, error: "No items" };
+
+    // Stock check: never sell more of a physical product than is in stock.
+    const ids = [...new Set(input.items.map((i) => i.productId))];
+    const stockRows = await db
+      .select({
+        id: products.id,
+        name: products.name,
+        stock: products.stock,
+        isService: products.isService,
+      })
+      .from(products)
+      .where(and(eq(products.shopId, SHOP_ID), inArray(products.id, ids)));
+    const stockById = new Map(stockRows.map((r) => [r.id, r]));
+    // Sum requested quantity per product (same item can appear once, but be safe).
+    const wanted = new Map<string, number>();
+    for (const it of input.items) {
+      wanted.set(it.productId, (wanted.get(it.productId) ?? 0) + it.quantity);
+    }
+    for (const [pid, qty] of wanted) {
+      const p = stockById.get(pid);
+      if (p && !p.isService && qty > p.stock) {
+        return {
+          ok: false,
+          error: `Not enough stock for ${p.name} — only ${p.stock} left.`,
+        };
+      }
+    }
 
     const subtotal = input.items.reduce(
       (s, i) => s + i.price * i.quantity,
@@ -80,10 +107,10 @@ export async function createInvoice(
         quantity: it.quantity,
         amount: it.price * it.quantity,
       });
-      // decrement stock for physical products
+      // decrement stock for physical products, never below zero
       await db
         .update(products)
-        .set({ stock: sql`${products.stock} - ${it.quantity}` })
+        .set({ stock: sql`GREATEST(0, ${products.stock} - ${it.quantity})` })
         .where(
           sql`${products.id} = ${it.productId} AND ${products.isService} = false AND ${products.shopId} = ${SHOP_ID}`,
         );
