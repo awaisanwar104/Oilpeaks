@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { db } from "@/db";
 import { shops, users } from "@/db/schema";
 import { seedShopDefaults } from "@/db/seed-shop";
+import { ensureSchema } from "@/db/ensure-schema";
 import { hashPassword, verifyPassword, startSession, endSession } from "@/lib/auth";
 
 export type AuthResult = { ok: false; error: string } | void;
@@ -35,6 +36,7 @@ export async function signup(input: {
     return { ok: false, error: "Password must be at least 8 characters" };
 
   try {
+    await ensureSchema();
     const [existing] = await db
       .select({ id: users.id })
       .from(users)
@@ -78,6 +80,7 @@ export async function login(input: {
     return { ok: false, error: "Enter your email and password" };
 
   try {
+    await ensureSchema();
     const [user] = await db.select().from(users).where(eq(users.email, email));
     if (!user || !user.passwordHash || !verifyPassword(password, user.passwordHash))
       return { ok: false, error: "Incorrect email or password" };

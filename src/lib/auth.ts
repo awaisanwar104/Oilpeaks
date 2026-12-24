@@ -7,6 +7,7 @@ import {
 } from "crypto";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { ensureSchema } from "@/db/ensure-schema";
 
 const COOKIE = "oilpeaks_session";
 const MAX_AGE = 60 * 60 * 24 * 30; // 30 days
@@ -121,6 +122,14 @@ export async function getSession(): Promise<SessionPayload | null> {
 export async function requireSession(): Promise<SessionPayload> {
   const s = await getSession();
   if (!s) redirect("/login");
+  // Bring an older live database up to date before any query runs, so
+  // products-based pages don't crash on a missing column. Best-effort:
+  // never let a healing hiccup break an authenticated request.
+  try {
+    await ensureSchema();
+  } catch {
+    /* ignore; the query that needs the column will surface any real problem */
+  }
   return s;
 }
 

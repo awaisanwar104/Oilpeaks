@@ -1,0 +1,104 @@
+import "server-only";
+import { sql } from "drizzle-orm";
+import { db } from "./index";
+
+/*
+  Self-healing schema.
+
+  New feature columns/tables (categories, brands, product.category_id, ...) are
+  applied by deploy/neon-*.sql, but a live database that was created before
+  those features existed will be missing them until someone runs the SQL by
+  hand. Rather than let every products-based page crash with
+  `column "category_id" does not exist`, we bring the schema up to date on the
+  first request after a cold start.
+
+  - Idempotent: every statement is `IF NOT EXISTS` / guarded, so running it
+    against an already-current database is a no-op.
+  - Cheap on the happy path: a `limit 0` probe short-circuits when the columns
+    already exist, so we only pay for the DDL on a stale database.
+  - Memoized per server instance, so it runs at most once per cold start.
+*/
+
+const STATEMENTS: string[] = [
+  `ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "email" text`,
+  `ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "password_hash" text`,
+  `DO $$ BEGIN
+     ALTER TABLE "users" ADD CONSTRAINT "users_email_unique" UNIQUE("email");
+   EXCEPTION WHEN duplicate_object OR duplicate_table THEN NULL; END $$`,
+  `CREATE TABLE IF NOT EXISTS "categories" (
+     "id" text PRIMARY KEY NOT NULL,
+     "shop_id" text NOT NULL,
+     "name" text NOT NULL,
+     "is_service" boolean DEFAULT false NOT NULL,
+     "sort_order" integer DEFAULT 0 NOT NULL
+   )`,
+  `CREATE TABLE IF NOT EXISTS "brands" (
+     "id" text PRIMARY KEY NOT NULL,
+     "shop_id" text NOT NULL,
+     "name" text NOT NULL
+   )`,
+  `ALTER TABLE "products" ADD COLUMN IF NOT EXISTS "category_id" text`,
+  `ALTER TABLE "products" ADD COLUMN IF NOT EXISTS "brand_id" text`,
+  // Backfill categories from each product's legacy "kind".
+  `INSERT INTO "categories" ("id", "shop_id", "name", "is_service", "sort_order")
+   SELECT DISTINCT 'cat_' || md5(p.shop_id || '|' || p.kind), p.shop_id,
+     initcap(replace(p.kind, '-', ' ')), p.kind IN ('service', 'wash'), 0
+   FROM "products" p
+   WHERE p.category_id IS NULL
+     AND NOT EXISTS (SELECT 1 FROM "categories" c WHERE c.id = 'cat_' || md5(p.shop_id || '|' || p.kind))`,
+  `UPDATE "products" p SET "category_id" = 'cat_' || md5(p.shop_id || '|' || p.kind)
+   WHERE p.category_id IS NULL`,
+  // Seed default categories for any shop that still has none.
+  `INSERT INTO "categories" ("id", "shop_id", "name", "is_service", "sort_order")
+   SELECT 'cat_' || md5(s.id || '|' || d.name), s.id, d.name, d.is_service, d.ord
+   FROM "shops" s
+   CROSS JOIN (VALUES
+     ('Engine Oil', false, 0), ('Oil Filter', false, 1), ('Air Filter', false, 2),
+     ('Accessory', false, 3), ('Battery', false, 4), ('Tyre', false, 5),
+     ('Service', true, 6), ('Car Wash', true, 7)
+   ) AS d(name, is_service, ord)
+   WHERE NOT EXISTS (SELECT 1 FROM "categories" c WHERE c.shop_id = s.id)`,
+  `CREATE INDEX IF NOT EXISTS "brands_shop_idx" ON "brands" ("shop_id")`,
+  `CREATE INDEX IF NOT EXISTS "categories_shop_idx" ON "categories" ("shop_id")`,
+  `CREATE INDEX IF NOT EXISTS "customers_shop_idx" ON "customers" ("shop_id")`,
+  `CREATE INDEX IF NOT EXISTS "expenses_shop_idx" ON "expenses" ("shop_id")`,
+  `CREATE INDEX IF NOT EXISTS "invoice_items_invoice_idx" ON "invoice_items" ("invoice_id")`,
+  `CREATE INDEX IF NOT EXISTS "invoice_items_product_idx" ON "invoice_items" ("product_id")`,
+  `CREATE INDEX IF NOT EXISTS "invoices_shop_idx" ON "invoices" ("shop_id")`,
+  `CREATE INDEX IF NOT EXISTS "invoices_shop_created_idx" ON "invoices" ("shop_id", "created_at")`,
+  `CREATE INDEX IF NOT EXISTS "invoices_customer_idx" ON "invoices" ("customer_id")`,
+  `CREATE INDEX IF NOT EXISTS "products_shop_idx" ON "products" ("shop_id")`,
+  `CREATE INDEX IF NOT EXISTS "products_category_idx" ON "products" ("category_id")`,
+  `CREATE INDEX IF NOT EXISTS "vehicles_customer_idx" ON "vehicles" ("customer_id")`,
+];
+
+async function run(): Promise<void> {
+  // Happy path: if the newest columns already exist, do nothing.
+  try {
+    await db.execute(sql`select "category_id", "brand_id" from "products" limit 0`);
+    return;
+  } catch {
+    // Column missing (or table empty of these columns) -> apply the upgrade.
+  }
+  for (const stmt of STATEMENTS) {
+    try {
+      await db.execute(sql.raw(stmt));
+    } catch (e) {
+      // Keep going: a single failing guarded step must not block the rest.
+      console.error("ensureSchema step failed:", (e as Error)?.message);
+    }
+  }
+}
+
+let ran: Promise<void> | null = null;
+
+/** Bring the live database up to date, at most once per server instance. */
+export function ensureSchema(): Promise<void> {
+  if (!ran) {
+    ran = run().catch((e) => {
+      ran = null; // allow a retry on the next request if it blew up entirely
+      throw e;
+    });
+  }
+  return ran;
+}
