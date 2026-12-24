@@ -7,5 +7,5 @@ ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "password_hash" text;
 
 DO $$ BEGIN
   ALTER TABLE "users" ADD CONSTRAINT "users_email_unique" UNIQUE("email");
-EXCEPTION WHEN duplicate_object THEN NULL;
+EXCEPTION WHEN duplicate_object OR duplicate_table THEN NULL;
 END $$;
