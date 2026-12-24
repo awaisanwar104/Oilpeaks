@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Search,
@@ -22,12 +22,14 @@ import {
 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Modal } from "@/components/ui/modal";
+import { Field, Input } from "@/components/ui/field";
 import { cn, pkr, num } from "@/lib/utils";
 import {
   type CatalogItem,
   type PosCustomer,
 } from "@/lib/pos-data";
-import { createInvoice } from "@/app/(app)/pos/actions";
+import { createInvoice, createPosCustomer } from "@/app/(app)/pos/actions";
 
 type Line = { item: CatalogItem; qty: number };
 
@@ -60,8 +62,11 @@ export function PosTerminal({
   catalog: CatalogItem[];
   customers: PosCustomer[];
 }) {
+  const [custList, setCustList] = useState<PosCustomer[]>(customers);
+  useEffect(() => setCustList(customers), [customers]);
   const [customer, setCustomer] = useState<PosCustomer | null>(null);
   const [custQuery, setCustQuery] = useState("");
+  const [addingCustomer, setAddingCustomer] = useState(false);
   const [cat, setCat] = useState<string>("all");
   const [search, setSearch] = useState("");
   const [cart, setCart] = useState<Line[]>([]);
@@ -96,13 +101,13 @@ export function PosTerminal({
   const custMatches = useMemo(() => {
     const q = custQuery.trim().toLowerCase();
     if (!q) return [];
-    return customers.filter(
+    return custList.filter(
       (c) =>
         c.name.toLowerCase().includes(q) ||
         c.plate.toLowerCase().includes(q) ||
         c.mobile.replace(/-/g, "").includes(q.replace(/-/g, "")),
-    ).slice(0, 4);
-  }, [customers, custQuery]);
+    ).slice(0, 6);
+  }, [custList, custQuery]);
 
   const subtotal = cart.reduce((s, l) => s + l.item.price * l.qty, 0);
   const total = Math.max(0, subtotal - discount);
@@ -162,6 +167,12 @@ export function PosTerminal({
     router.refresh();
   }
   async function complete() {
+    // Khata (credit) must be tied to a customer so it lands in their balance.
+    if (payment === "khata" && remaining > 0 && !customer) {
+      setError("Select or add a customer for a Khata (credit) sale.");
+      setAddingCustomer(true);
+      return;
+    }
     setSaving(true);
     setError(null);
     const res = await createInvoice({
@@ -266,12 +277,23 @@ export function PosTerminal({
                   ))}
                 </div>
               )}
-              {!custQuery && (
-                <div className="mt-2 flex items-center gap-1.5 text-xs text-[var(--color-ink-faint)]">
-                  <UserPlus className="size-3.5" />
-                  No selection = walk-in customer
-                </div>
-              )}
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                {custQuery && custMatches.length === 0 ? (
+                  <span className="text-xs text-[var(--color-ink-faint)]">
+                    No customer found for “{custQuery}”.
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 text-xs text-[var(--color-ink-faint)]">
+                    <UserPlus className="size-3.5" /> No selection = walk-in customer
+                  </span>
+                )}
+                <button
+                  onClick={() => { setError(null); setAddingCustomer(true); }}
+                  className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[var(--color-brand-600)] hover:text-[var(--color-brand-700)]"
+                >
+                  <UserPlus className="size-4" /> Add new customer
+                </button>
+              </div>
             </div>
           )}
         </Card>
@@ -486,6 +508,22 @@ export function PosTerminal({
 
             {payment === "khata" && (
               <div className="mt-3 space-y-2 rounded-xl bg-[var(--color-warning-soft)]/60 p-3">
+                {customer ? (
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-[var(--color-ink-soft)]">Khata account</span>
+                    <span className="font-medium text-[var(--color-ink)]">{customer.name}</span>
+                  </div>
+                ) : (
+                  <div className="flex items-center justify-between gap-2 rounded-lg bg-white/70 px-2.5 py-2 text-xs">
+                    <span className="text-[var(--color-danger)]">Pick a customer for this credit</span>
+                    <button
+                      onClick={() => { setError(null); setAddingCustomer(true); }}
+                      className="inline-flex items-center gap-1 font-semibold text-[var(--color-brand-600)] hover:text-[var(--color-brand-700)]"
+                    >
+                      <UserPlus className="size-3.5" /> Add / select
+                    </button>
+                  </div>
+                )}
                 <div className="flex items-center justify-between text-sm">
                   <span className="text-[var(--color-ink-soft)]">Received now</span>
                   <div className="flex items-center gap-1">
@@ -568,6 +606,112 @@ export function PosTerminal({
           </Card>
         </div>
       )}
+
+      {/* Add customer */}
+      <AddCustomerModal
+        open={addingCustomer}
+        onClose={() => setAddingCustomer(false)}
+        onCreate={async (input) => {
+          const r = await createPosCustomer(input);
+          if (r.ok) {
+            setCustList((prev) => [r.customer, ...prev]);
+            setCustomer(r.customer);
+            setCustQuery("");
+            setAddingCustomer(false);
+            setError(null);
+            return null;
+          }
+          return r.error;
+        }}
+      />
     </div>
+  );
+}
+
+function AddCustomerModal({
+  open,
+  onClose,
+  onCreate,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onCreate: (input: {
+    name: string;
+    mobile: string | null;
+    plate: string | null;
+    make: string | null;
+    model: string | null;
+    openingKhata: number;
+  }) => Promise<string | null>;
+}) {
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="Add customer"
+      footer={
+        <>
+          <Button variant="secondary" size="sm" onClick={onClose} disabled={saving}>
+            Cancel
+          </Button>
+          <Button size="sm" type="submit" form="pos-add-customer" disabled={saving}>
+            {saving ? "Saving…" : "Add & select"}
+          </Button>
+        </>
+      }
+    >
+      <form
+        id="pos-add-customer"
+        className="flex flex-col gap-3"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.currentTarget);
+          const name = String(fd.get("name") || "").trim();
+          if (!name) { setErr("Customer name is required"); return; }
+          setSaving(true);
+          setErr(null);
+          const msg = await onCreate({
+            name,
+            mobile: String(fd.get("mobile") || "") || null,
+            plate: String(fd.get("plate") || "") || null,
+            make: String(fd.get("make") || "") || null,
+            model: String(fd.get("model") || "") || null,
+            openingKhata: Number(fd.get("openingKhata") || 0),
+          });
+          setSaving(false);
+          if (msg) setErr(msg);
+        }}
+      >
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Name">
+            <Input name="name" required autoFocus placeholder="Customer name" />
+          </Field>
+          <Field label="Mobile">
+            <Input name="mobile" placeholder="03xx-xxxxxxx" />
+          </Field>
+        </div>
+        <div className="grid grid-cols-3 gap-3">
+          <Field label="Plate (optional)">
+            <Input name="plate" placeholder="LEA-1234" />
+          </Field>
+          <Field label="Make">
+            <Input name="make" placeholder="Toyota" />
+          </Field>
+          <Field label="Model">
+            <Input name="model" placeholder="Corolla" />
+          </Field>
+        </div>
+        <Field label="Opening Khata (PKR, optional)">
+          <Input name="openingKhata" type="number" min={0} step="1" placeholder="0" />
+        </Field>
+        <p className="text-xs text-[var(--color-ink-faint)]">
+          Khata credit from this sale is added to this customer and shows in the Khata &amp; Vehicles page.
+        </p>
+        {err && <p className="text-xs font-medium text-[var(--color-danger)]">{err}</p>}
+      </form>
+    </Modal>
   );
 }
