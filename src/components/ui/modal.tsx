@@ -45,11 +45,11 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         className={cn(
-          "relative z-10 w-full max-w-md rounded-2xl border border-[var(--color-line)] bg-[var(--color-surface)] shadow-xl",
+          "relative z-10 flex max-h-[calc(100dvh-2rem)] w-full max-w-md flex-col rounded-2xl border border-[var(--color-line)] bg-[var(--color-surface)] shadow-xl",
           className,
         )}
       >
-        <div className="flex items-center justify-between border-b border-[var(--color-line)] px-5 py-3.5">
+        <div className="flex shrink-0 items-center justify-between border-b border-[var(--color-line)] px-5 py-3.5">
           <h3 className="text-[15px] font-semibold tracking-tight text-[var(--color-ink)]">
             {title}
           </h3>
@@ -61,9 +61,9 @@ export function Modal({
             <X className="size-4" />
           </button>
         </div>
-        <div className="px-5 py-4">{children}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
         {footer && (
-          <div className="flex items-center justify-end gap-2 border-t border-[var(--color-line)] px-5 py-3">
+          <div className="flex shrink-0 items-center justify-end gap-2 border-t border-[var(--color-line)] px-5 py-3">
             {footer}
           </div>
         )}

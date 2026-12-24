@@ -151,7 +151,74 @@ export function ProductsManager({
         </div>
       </div>
 
-      <div className="overflow-x-auto">
+      {/* Mobile: stacked cards */}
+      <div className="divide-y divide-[var(--color-line)] border-t border-[var(--color-line)] sm:hidden">
+        {filtered.length === 0 && (
+          <p className="px-5 py-12 text-center text-sm text-[var(--color-ink-soft)]">
+            {products.length === 0
+              ? "No products yet. Add product or Import CSV to start."
+              : `No products match “${query}”.`}
+          </p>
+        )}
+        {paged.map((p) => {
+          const low = !p.isService && p.stock < p.minStock;
+          return (
+            <div key={p.id} className="px-5 py-3.5">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-sm font-semibold text-[var(--color-ink)]">{p.name}</div>
+                  <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-[var(--color-ink-faint)]">
+                    <Badge tone={p.isService ? "brand" : "neutral"}>
+                      {(p.categoryId && catName.get(p.categoryId)) || "—"}
+                    </Badge>
+                    {p.pack && <span>{p.pack}</span>}
+                    {(p.brandId && brandName.get(p.brandId)) && <span>· {brandName.get(p.brandId)}</span>}
+                  </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-1">
+                  {!p.isService && (
+                    <IconBtn title="Restock" onClick={() => { setError(null); setRestocking(p); }}>
+                      <PackagePlus className="size-4" />
+                    </IconBtn>
+                  )}
+                  <IconBtn title="Edit" onClick={() => { setError(null); setEditing(p); }}>
+                    <Pencil className="size-4" />
+                  </IconBtn>
+                  <IconBtn
+                    title="Delete"
+                    danger
+                    onClick={() => {
+                      if (!confirm(`Delete "${p.name}"?`)) return;
+                      start(async () => {
+                        const r = await deleteProduct(p.id);
+                        if (!r.ok) alert(r.error);
+                        else refresh();
+                      });
+                    }}
+                  >
+                    <Trash2 className="size-4" />
+                  </IconBtn>
+                </div>
+              </div>
+              <div className="mt-2 flex items-center gap-4 text-[13px]">
+                <span className="font-semibold tnum text-[var(--color-ink)]">{pkr(p.price)}</span>
+                {!p.isService && (
+                  low ? (
+                    <span className="rounded-md bg-[var(--color-danger-soft)] px-2 py-0.5 text-xs font-semibold tnum text-[var(--color-danger)]">
+                      Stock {p.stock} / {p.minStock}
+                    </span>
+                  ) : (
+                    <span className="text-xs text-[var(--color-ink-faint)]">Stock: <span className="font-medium tnum text-[var(--color-ink-soft)]">{p.stock}</span></span>
+                  )
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Desktop: table */}
+      <div className="hidden overflow-x-auto sm:block">
         <table className="w-full min-w-[820px] text-left">
           <thead>
             <tr className="border-y border-[var(--color-line)] text-[11px] uppercase tracking-wide text-[var(--color-ink-faint)]">

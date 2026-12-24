@@ -126,7 +126,36 @@ export default async function IncomesPage({
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto border-t border-[var(--color-line)]">
+          <>
+          {/* Mobile: stacked cards */}
+          <div className="divide-y divide-[var(--color-line)] border-t border-[var(--color-line)] sm:hidden">
+            {invoices.map((i) => {
+              const paid =
+                i.paymentType !== "khata" ||
+                i.remaining <= 0 ||
+                (i.custKhata != null && i.custKhata <= 0.0001);
+              return (
+                <div key={i.id} className="flex items-center justify-between gap-3 px-5 py-3">
+                  <div className="min-w-0">
+                    <div className="text-[13px] font-semibold tnum text-[var(--color-ink)]">{i.number}</div>
+                    <div className="truncate text-xs text-[var(--color-ink-soft)]">
+                      {i.customerName ?? "Walk-in"} · {fmt(i.createdAt)}
+                    </div>
+                    <div className="mt-1 flex items-center gap-1.5">
+                      <Badge tone="neutral">{i.paymentType === "khata" ? "Khata" : "Cash"}</Badge>
+                      {paid ? <Badge tone="positive">Paid</Badge> : <Badge tone="warning">Unpaid</Badge>}
+                    </div>
+                  </div>
+                  <div className="shrink-0 text-right text-[15px] font-semibold tnum text-[var(--color-ink)]">
+                    {pkr(i.total)}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Desktop: table */}
+          <div className="hidden overflow-x-auto border-t border-[var(--color-line)] sm:block">
             <table className="w-full min-w-[760px] text-left">
               <thead>
                 <tr className="border-b border-[var(--color-line)] text-[11px] uppercase tracking-wide text-[var(--color-ink-faint)]">
@@ -170,6 +199,7 @@ export default async function IncomesPage({
               </tbody>
             </table>
           </div>
+          </>
         )}
         {stats.count > 0 && (
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--color-line)] px-5 py-3 text-[13px] text-[var(--color-ink-soft)]">

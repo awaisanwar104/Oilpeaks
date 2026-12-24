@@ -42,7 +42,41 @@ export function ExpensesManager({ expenses }: { expenses: Expense[] }) {
           <p className="text-sm text-[var(--color-ink-soft)]">No expenses recorded yet.</p>
         </div>
       ) : (
-        <div className="overflow-x-auto">
+        <>
+        {/* Mobile: stacked cards */}
+        <div className="divide-y divide-[var(--color-line)] border-t border-[var(--color-line)] sm:hidden">
+          {expenses.map((e) => (
+            <div key={e.id} className="flex items-center justify-between gap-3 px-5 py-3">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <Badge tone="neutral">{e.category}</Badge>
+                  <span className="text-xs text-[var(--color-ink-faint)]">{fmt(e.createdAt)}</span>
+                </div>
+                {e.note && <div className="mt-1 truncate text-xs text-[var(--color-ink-soft)]">{e.note}</div>}
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <span className="text-[13px] font-semibold tnum text-[var(--color-danger)]">−{pkr(e.amount)}</span>
+                <button
+                  title="Delete"
+                  onClick={() => {
+                    if (!confirm("Delete this expense?")) return;
+                    start(async () => {
+                      const r = await deleteExpense(e.id);
+                      if (!r.ok) alert(r.error);
+                      else router.refresh();
+                    });
+                  }}
+                  className="grid size-9 place-items-center rounded-lg text-[var(--color-ink-faint)] hover:bg-[#f1f3f6] hover:text-[var(--color-danger)]"
+                >
+                  <Trash2 className="size-4" />
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* Desktop: table */}
+        <div className="hidden overflow-x-auto sm:block">
           <table className="w-full min-w-[600px] text-left">
             <thead>
               <tr className="border-y border-[var(--color-line)] text-[11px] uppercase tracking-wide text-[var(--color-ink-faint)]">
@@ -83,6 +117,7 @@ export function ExpensesManager({ expenses }: { expenses: Expense[] }) {
             </tbody>
           </table>
         </div>
+        </>
       )}
 
       <Modal
