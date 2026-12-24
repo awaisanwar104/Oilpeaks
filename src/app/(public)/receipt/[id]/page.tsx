@@ -1,7 +1,10 @@
+import Link from "next/link";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
+import { LayoutDashboard } from "lucide-react";
 import { getReceipt } from "@/db/queries";
 import { ensureSchema } from "@/db/ensure-schema";
+import { getSession } from "@/lib/auth";
 import { pkr } from "@/lib/utils";
 import { PrintButton } from "./print-button";
 
@@ -23,6 +26,11 @@ export default async function ReceiptPage({
   const data = await getReceipt(id);
   if (!data) notFound();
 
+  // Only the signed-in shopkeeper sees the "Back to dashboard" button —
+  // customers opening the shared link stay on a clean receipt.
+  const session = await getSession();
+  const isStaff = !!session;
+
   const { invoice, shop, items } = data;
   const date = new Date(invoice.createdAt).toLocaleString("en-GB", {
     day: "2-digit",
@@ -35,6 +43,16 @@ export default async function ReceiptPage({
   return (
     <div className="min-h-screen bg-[var(--color-canvas)] px-4 py-8 print:bg-white print:p-0">
       <div className="mx-auto max-w-md">
+        {isStaff && (
+          <div className="mb-4 print:hidden">
+            <Link
+              href="/dashboard"
+              className="inline-flex items-center gap-2 rounded-xl border border-[var(--color-line)] bg-white px-3.5 py-2 text-sm font-medium text-[var(--color-ink)] transition-colors hover:bg-[#fafbfc]"
+            >
+              <LayoutDashboard className="size-4" /> Back to dashboard
+            </Link>
+          </div>
+        )}
         <div className="rounded-2xl border border-[var(--color-line)] bg-white p-6 shadow-sm print:border-0 print:shadow-none">
           {/* Branded header */}
           <div className="flex flex-col items-center text-center">
