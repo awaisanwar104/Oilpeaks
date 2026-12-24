@@ -24,22 +24,34 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { cn, pkr, num } from "@/lib/utils";
 import {
-  CATEGORIES,
   type CatalogItem,
-  type CatalogKind,
   type PosCustomer,
 } from "@/lib/pos-data";
 import { createInvoice } from "@/app/(app)/pos/actions";
 
 type Line = { item: CatalogItem; qty: number };
 
-const kindIcon: Record<CatalogKind, React.ElementType> = {
+// Icons for known kinds; any other (user-defined) kind falls back to Package.
+const kindIcon: Record<string, React.ElementType> = {
   oil: Droplet,
+  "engine-oil": Droplet,
   filter: FilterIcon,
+  "oil-filter": FilterIcon,
+  "air-filter": FilterIcon,
   service: Wrench,
   wash: SprayCan,
+  "car-wash": SprayCan,
   accessory: Package,
 };
+function iconFor(kind: string): React.ElementType {
+  return kindIcon[kind] ?? Package;
+}
+function labelFor(kind: string): string {
+  return kind
+    .split("-")
+    .map((w) => (w ? w[0].toUpperCase() + w.slice(1) : w))
+    .join(" ");
+}
 
 export function PosTerminal({
   catalog,
@@ -50,7 +62,7 @@ export function PosTerminal({
 }) {
   const [customer, setCustomer] = useState<PosCustomer | null>(null);
   const [custQuery, setCustQuery] = useState("");
-  const [cat, setCat] = useState<CatalogKind | "all">("all");
+  const [cat, setCat] = useState<string>("all");
   const [search, setSearch] = useState("");
   const [cart, setCart] = useState<Line[]>([]);
   const [discount, setDiscount] = useState(0);
@@ -66,6 +78,20 @@ export function PosTerminal({
       i.name.toLowerCase().includes(search.toLowerCase()),
     );
   }, [catalog, cat, search]);
+
+  // Tabs built from the kinds actually present in the catalog, so user-defined
+  // categories (battery, tyre, …) get their own tab instead of being hidden.
+  const tabs = useMemo(() => {
+    const seen = new Set<string>();
+    const list: { key: string; label: string }[] = [{ key: "all", label: "All" }];
+    for (const i of catalog) {
+      if (i.kind && !seen.has(i.kind)) {
+        seen.add(i.kind);
+        list.push({ key: i.kind, label: labelFor(i.kind) });
+      }
+    }
+    return list;
+  }, [catalog]);
 
   const custMatches = useMemo(() => {
     const q = custQuery.trim().toLowerCase();
@@ -231,7 +257,7 @@ export function PosTerminal({
         <Card className="p-5">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex flex-wrap gap-1.5">
-              {CATEGORIES.map((c) => (
+              {tabs.map((c) => (
                 <button
                   key={c.key}
                   onClick={() => setCat(c.key)}
@@ -259,7 +285,7 @@ export function PosTerminal({
 
           <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
             {items.map((item) => {
-              const Icon = kindIcon[item.kind];
+              const Icon = iconFor(item.kind);
               return (
                 <button
                   key={item.id}

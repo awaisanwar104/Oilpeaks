@@ -1,7 +1,7 @@
 import { connection } from "next/server";
 import { PosTerminal } from "@/components/pos/pos-terminal";
 import { getCatalog, getCustomersWithVehicles } from "@/db/queries";
-import type { CatalogItem, CatalogKind, PosCustomer } from "@/lib/pos-data";
+import type { CatalogItem, PosCustomer } from "@/lib/pos-data";
 
 export const instant = false;
 
@@ -17,7 +17,7 @@ export default async function PosPage() {
     name: p.name,
     pack: p.pack ?? undefined,
     price: p.price,
-    kind: p.kind as CatalogKind,
+    kind: p.kind,
     isService: p.isService,
   }));
 
