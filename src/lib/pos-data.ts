@@ -7,7 +7,10 @@ export type CatalogItem = {
   name: string;
   pack?: string;
   price: number;
-  kind: CatalogKind;
+  // Free-form since categories are user-defined now (e.g. "engine-oil",
+  // "battery", "tyre"); the known CatalogKind values are just the ones with
+  // a dedicated icon.
+  kind: string;
   isService?: boolean;
 };
 
