@@ -13,6 +13,7 @@ import {
   Wallet,
   NotebookPen,
   MessageCircle,
+  Printer,
   Check,
   Droplet,
   Filter as FilterIcon,
@@ -88,10 +89,16 @@ export function PosTerminal({
   const [payment, setPayment] = useState<"cash" | "khata">("cash");
   const [received, setReceived] = useState<number | "">("");
   const [done, setDone] = useState<string | null>(null);
+  const [doneId, setDoneId] = useState<string | null>(null);
   const [waPhone, setWaPhone] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
+
+  function receiptUrl(invoiceId: string): string {
+    const origin = typeof window !== "undefined" ? window.location.origin : "";
+    return `${origin}/receipt/${invoiceId}`;
+  }
 
   // Build the invoice text that gets pre-filled into WhatsApp.
   function invoiceMessage(number: string): string {
@@ -113,6 +120,7 @@ export function PosTerminal({
       payment === "khata" && remaining > 0 ? `Balance (Khata): ${pkr(remaining)}` : "",
       "",
       "Thank you for your business!",
+      doneId ? `View receipt: ${receiptUrl(doneId)}` : "",
       shopPhone ? `${shopName} · ${shopPhone}` : shopName,
       "",
       "Powered by Oilpeaks",
@@ -213,6 +221,7 @@ export function PosTerminal({
     setCustomer(null);
     setCustQuery("");
     setDone(null);
+    setDoneId(null);
     router.refresh();
   }
   async function complete() {
@@ -240,6 +249,7 @@ export function PosTerminal({
     setSaving(false);
     if (res.ok && res.number) {
       setWaPhone(customer?.mobile ?? "");
+      setDoneId(res.id ?? null);
       setDone(res.number);
     } else setError(res.error ?? "Could not save invoice");
   }
@@ -658,9 +668,20 @@ export function PosTerminal({
                 <MessageCircle className="size-4" /> Open WhatsApp &amp; send
               </Button>
               <p className="mt-1.5 text-[11px] text-[var(--color-ink-faint)]">
-                WhatsApp opens with the invoice ready — just tap send.
+                WhatsApp opens with the invoice and a link to the branded receipt.
               </p>
             </div>
+
+            {doneId && (
+              <a
+                href={`/receipt/${doneId}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[var(--color-line)] bg-white py-2.5 text-sm font-medium text-[var(--color-ink)] transition-colors hover:bg-[#fafbfc]"
+              >
+                <Printer className="size-4" /> View / print branded receipt
+              </a>
+            )}
 
             <div className="mt-4 flex gap-2">
               <Button
