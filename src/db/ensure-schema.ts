@@ -73,20 +73,30 @@ const STATEMENTS: string[] = [
 ];
 
 async function run(): Promise<void> {
-  // Happy path: if the newest columns already exist, do nothing.
+  // Schema upgrade: only when the newest columns are missing.
+  let schemaCurrent = false;
   try {
     await db.execute(sql`select "category_id", "brand_id" from "products" limit 0`);
-    return;
+    schemaCurrent = true;
   } catch {
     // Column missing (or table empty of these columns) -> apply the upgrade.
   }
-  for (const stmt of STATEMENTS) {
-    try {
-      await db.execute(sql.raw(stmt));
-    } catch (e) {
-      // Keep going: a single failing guarded step must not block the rest.
-      console.error("ensureSchema step failed:", (e as Error)?.message);
+  if (!schemaCurrent) {
+    for (const stmt of STATEMENTS) {
+      try {
+        await db.execute(sql.raw(stmt));
+      } catch (e) {
+        // Keep going: a single failing guarded step must not block the rest.
+        console.error("ensureSchema step failed:", (e as Error)?.message);
+      }
     }
+  }
+  // Data correction: clear any negative stock left by the old oversell bug.
+  // Cheap and affects zero rows once clean; runs once per server instance.
+  try {
+    await db.execute(sql`update "products" set "stock" = 0 where "stock" < 0`);
+  } catch {
+    /* non-fatal */
   }
 }
 

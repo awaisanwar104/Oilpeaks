@@ -109,19 +109,42 @@ export function PosTerminal({
   const recNum = received === "" ? total : Number(received);
   const remaining = payment === "khata" ? Math.max(0, total - recNum) : 0;
 
+  // Max sellable units: unlimited for services, otherwise the stock on hand.
+  function maxQty(item: CatalogItem) {
+    return item.isService ? Infinity : Math.max(0, item.stock ?? 0);
+  }
+
   function add(item: CatalogItem) {
+    const max = maxQty(item);
+    if (max <= 0) {
+      setError(`${item.name} is out of stock.`);
+      return;
+    }
+    setError(null);
     setCart((c) => {
       const i = c.findIndex((l) => l.item.id === item.id);
       if (i === -1) return [...c, { item, qty: 1 }];
       const next = [...c];
-      next[i] = { ...next[i], qty: next[i].qty + 1 };
+      if (next[i].qty >= max) {
+        setError(`Only ${max} of ${item.name} in stock.`);
+        return next;
+      }
+      next[i] = { ...next[i], qty: Math.min(next[i].qty + 1, max) };
       return next;
     });
   }
   function setQty(id: string, delta: number) {
     setCart((c) =>
       c
-        .map((l) => (l.item.id === id ? { ...l, qty: l.qty + delta } : l))
+        .map((l) => {
+          if (l.item.id !== id) return l;
+          const max = maxQty(l.item);
+          if (delta > 0 && l.qty >= max) {
+            setError(`Only ${max} of ${l.item.name} in stock.`);
+            return l;
+          }
+          return { ...l, qty: Math.min(l.qty + delta, max) };
+        })
         .filter((l) => l.qty > 0),
     );
   }
@@ -286,25 +309,43 @@ export function PosTerminal({
           <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
             {items.map((item) => {
               const Icon = iconFor(item.kind);
+              const out = !item.isService && (item.stock ?? 0) <= 0;
               return (
                 <button
                   key={item.id}
                   onClick={() => add(item)}
-                  className="group flex flex-col rounded-xl border border-[var(--color-line)] bg-white p-3.5 text-left transition-all hover:border-[var(--color-brand-300)] hover:shadow-sm active:scale-[0.98]"
+                  disabled={out}
+                  className={cn(
+                    "group flex flex-col rounded-xl border border-[var(--color-line)] bg-white p-3.5 text-left transition-all",
+                    out
+                      ? "cursor-not-allowed opacity-55"
+                      : "hover:border-[var(--color-brand-300)] hover:shadow-sm active:scale-[0.98]",
+                  )}
                 >
                   <div className="flex items-center justify-between">
                     <span className="grid size-8 place-items-center rounded-lg bg-[var(--color-brand-50)] text-[var(--color-brand-600)]">
                       <Icon className="size-4" />
                     </span>
-                    <span className="grid size-6 place-items-center rounded-md bg-[#f1f3f6] text-[var(--color-ink-soft)] transition-colors group-hover:bg-[var(--color-brand-600)] group-hover:text-white">
-                      <Plus className="size-3.5" />
-                    </span>
+                    {out ? (
+                      <span className="rounded-md bg-[var(--color-danger-soft)] px-1.5 py-0.5 text-[10px] font-semibold uppercase text-[var(--color-danger)]">
+                        Out
+                      </span>
+                    ) : (
+                      <span className="grid size-6 place-items-center rounded-md bg-[#f1f3f6] text-[var(--color-ink-soft)] transition-colors group-hover:bg-[var(--color-brand-600)] group-hover:text-white">
+                        <Plus className="size-3.5" />
+                      </span>
+                    )}
                   </div>
                   <div className="mt-2.5 line-clamp-2 text-[13px] font-medium leading-tight text-[var(--color-ink)]">
                     {item.name}
                   </div>
-                  <div className="mt-auto pt-1.5 text-xs text-[var(--color-ink-faint)]">
-                    {item.pack ?? (item.isService ? "Service" : "Each")}
+                  <div className="mt-auto flex items-center justify-between pt-1.5 text-xs text-[var(--color-ink-faint)]">
+                    <span>{item.pack ?? (item.isService ? "Service" : "Each")}</span>
+                    {!item.isService && (
+                      <span className={cn("tnum", out ? "text-[var(--color-danger)]" : "")}>
+                        {item.stock ?? 0} in stock
+                      </span>
+                    )}
                   </div>
                   <div className="mt-1 text-sm font-semibold tnum text-[var(--color-ink)]">
                     {pkr(item.price)}

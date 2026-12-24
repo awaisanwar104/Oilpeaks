@@ -19,6 +19,7 @@ export default async function PosPage() {
     price: p.price,
     kind: p.kind,
     isService: p.isService,
+    stock: p.stock,
   }));
 
   const customers: PosCustomer[] = customerRows

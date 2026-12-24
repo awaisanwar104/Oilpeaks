@@ -12,6 +12,7 @@ export type CatalogItem = {
   // a dedicated icon.
   kind: string;
   isService?: boolean;
+  stock?: number;
 };
 
 export const CATEGORIES: { key: CatalogKind | "all"; label: string }[] = [

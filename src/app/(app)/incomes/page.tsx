@@ -1,32 +1,42 @@
 import { connection } from "next/server";
-import { TrendingUp, Wallet, NotebookPen, Receipt } from "lucide-react";
+import Link from "next/link";
+import { TrendingUp, Wallet, NotebookPen, Receipt, ChevronLeft, ChevronRight } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Stat } from "@/components/ui/stat";
-import { recentInvoices } from "@/db/queries";
+import { invoicesPage, invoiceTotals } from "@/db/queries";
 import { pkr, num } from "@/lib/utils";
 
 export const instant = false;
+
+const PER_PAGE = 20;
 
 function fmt(d: Date) {
   return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
 }
 
-export default async function IncomesPage() {
+export default async function IncomesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ page?: string }>;
+}) {
   await connection();
-  const invoices = await recentInvoices(50);
+  const sp = await searchParams;
+  const stats = await invoiceTotals();
+  const pageCount = Math.max(1, Math.ceil(stats.count / PER_PAGE));
+  const page = Math.min(Math.max(1, Number(sp.page) || 1), pageCount);
+  const invoices = await invoicesPage(PER_PAGE, (page - 1) * PER_PAGE);
 
-  const total = invoices.reduce((s, i) => s + i.total, 0);
-  const collected = invoices.reduce((s, i) => s + i.amountReceived, 0);
-  const onKhata = invoices.reduce((s, i) => s + i.remaining, 0);
+  const firstShown = stats.count === 0 ? 0 : (page - 1) * PER_PAGE + 1;
+  const lastShown = Math.min(page * PER_PAGE, stats.count);
 
   return (
     <div className="space-y-5">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Stat icon={TrendingUp} label="Total sales" value={pkr(total)} sub={`${invoices.length} invoices`} />
-        <Stat icon={Wallet} tone="positive" label="Collected" value={pkr(collected)} sub="Cash in hand" />
-        <Stat icon={NotebookPen} tone="warning" label="On Khata" value={pkr(onKhata)} sub="Unpaid credit" />
-        <Stat icon={Receipt} label="Invoices" value={num(invoices.length)} sub="All time" />
+        <Stat icon={TrendingUp} label="Total sales" value={pkr(stats.total)} sub={`${num(stats.count)} invoices`} />
+        <Stat icon={Wallet} tone="positive" label="Collected" value={pkr(stats.collected)} sub="Cash in hand" />
+        <Stat icon={NotebookPen} tone="warning" label="On Khata" value={pkr(stats.onKhata)} sub="Unpaid credit" />
+        <Stat icon={Receipt} label="Invoices" value={num(stats.count)} sub="All time" />
       </div>
 
       <Card>
@@ -34,7 +44,7 @@ export default async function IncomesPage() {
           <h3 className="text-[15px] font-semibold tracking-tight text-[var(--color-ink)]">
             Sales &amp; Invoices
           </h3>
-          <Badge tone="neutral">{invoices.length}</Badge>
+          <Badge tone="neutral">{num(stats.count)}</Badge>
         </div>
         {invoices.length === 0 ? (
           <div className="grid place-items-center gap-2 border-t border-[var(--color-line)] py-14 text-center">
@@ -73,7 +83,47 @@ export default async function IncomesPage() {
             </table>
           </div>
         )}
+        {stats.count > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--color-line)] px-5 py-3 text-[13px] text-[var(--color-ink-soft)]">
+            <span>
+              Showing <span className="font-medium text-[var(--color-ink)]">{firstShown}–{lastShown}</span> of{" "}
+              <span className="font-medium text-[var(--color-ink)]">{num(stats.count)}</span>
+            </span>
+            {pageCount > 1 && (
+              <div className="flex items-center gap-1">
+                <PageLink page={page - 1} disabled={page <= 1}>
+                  <ChevronLeft className="size-4" /> Prev
+                </PageLink>
+                <span className="px-2 tnum">Page {page} / {pageCount}</span>
+                <PageLink page={page + 1} disabled={page >= pageCount}>
+                  Next <ChevronRight className="size-4" />
+                </PageLink>
+              </div>
+            )}
+          </div>
+        )}
       </Card>
     </div>
+  );
+}
+
+function PageLink({
+  page,
+  disabled,
+  children,
+}: {
+  page: number;
+  disabled: boolean;
+  children: React.ReactNode;
+}) {
+  const cls =
+    "inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--color-line)] px-2.5 text-[13px] font-medium";
+  if (disabled) {
+    return <span className={`${cls} text-[var(--color-ink-faint)] opacity-40`}>{children}</span>;
+  }
+  return (
+    <Link href={`/incomes?page=${page}`} className={`${cls} text-[var(--color-ink-soft)] hover:bg-[#f1f3f6]`}>
+      {children}
+    </Link>
   );
 }
