@@ -6,6 +6,7 @@ import {
   doublePrecision,
   boolean,
   timestamp,
+  index,
 } from "drizzle-orm/pg-core";
 
 /* ----------------------------------------------------------------
@@ -48,7 +49,7 @@ export const customers = pgTable("customers", {
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
-});
+}, (t) => [index("customers_shop_idx").on(t.shopId)]);
 
 export const vehicles = pgTable("vehicles", {
   id: text("id").primaryKey(),
@@ -62,7 +63,7 @@ export const vehicles = pgTable("vehicles", {
   mileage: integer("mileage"),
   lastServiceAt: timestamp("last_service_at", { withTimezone: true }),
   nextServiceAt: timestamp("next_service_at", { withTimezone: true }),
-});
+}, (t) => [index("vehicles_customer_idx").on(t.customerId)]);
 
 // Shop-defined product categories (replaces the old hardcoded "kind" list).
 export const categories = pgTable("categories", {
@@ -73,7 +74,7 @@ export const categories = pgTable("categories", {
   name: text("name").notNull(),
   isService: boolean("is_service").notNull().default(false), // services have no stock/cost
   sortOrder: integer("sort_order").notNull().default(0),
-});
+}, (t) => [index("categories_shop_idx").on(t.shopId)]);
 
 // Shop-defined product brands (Shell, Total, ZIC, Suzuki, …).
 export const brands = pgTable("brands", {
@@ -82,7 +83,7 @@ export const brands = pgTable("brands", {
     .notNull()
     .references(() => shops.id),
   name: text("name").notNull(),
-});
+}, (t) => [index("brands_shop_idx").on(t.shopId)]);
 
 export const products = pgTable("products", {
   id: text("id").primaryKey(),
@@ -99,7 +100,10 @@ export const products = pgTable("products", {
   cost: doublePrecision("cost").notNull().default(0),
   stock: integer("stock").notNull().default(0),
   minStock: integer("min_stock").notNull().default(0),
-});
+}, (t) => [
+  index("products_shop_idx").on(t.shopId),
+  index("products_category_idx").on(t.categoryId),
+]);
 
 export const invoices = pgTable("invoices", {
   id: text("id").primaryKey(),
@@ -120,7 +124,11 @@ export const invoices = pgTable("invoices", {
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
-});
+}, (t) => [
+  index("invoices_shop_idx").on(t.shopId),
+  index("invoices_shop_created_idx").on(t.shopId, t.createdAt),
+  index("invoices_customer_idx").on(t.customerId),
+]);
 
 export const invoiceItems = pgTable("invoice_items", {
   id: text("id").primaryKey(),
@@ -132,7 +140,10 @@ export const invoiceItems = pgTable("invoice_items", {
   price: doublePrecision("price").notNull(),
   quantity: integer("quantity").notNull(),
   amount: doublePrecision("amount").notNull(),
-});
+}, (t) => [
+  index("invoice_items_invoice_idx").on(t.invoiceId),
+  index("invoice_items_product_idx").on(t.productId),
+]);
 
 export const expenses = pgTable("expenses", {
   id: text("id").primaryKey(),
@@ -145,7 +156,7 @@ export const expenses = pgTable("expenses", {
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
-});
+}, (t) => [index("expenses_shop_idx").on(t.shopId)]);
 
 // keep a reference so `sql` import is always used across dialects
 export const _now = sql`now()`;
