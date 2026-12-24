@@ -1,5 +1,5 @@
 import { KpiCards } from "@/components/dashboard/kpi-cards";
-import { ActiveBays, type BaySlot } from "@/components/dashboard/active-bays";
+import { ActiveBays } from "@/components/dashboard/active-bays";
 import { ServiceSchedule } from "@/components/dashboard/service-schedule";
 import { LowStockWatch } from "@/components/dashboard/low-stock-watch";
 import { KhataPayments } from "@/components/dashboard/khata-payments";
@@ -22,66 +22,68 @@ export default async function DashboardPage() {
   await connection();
   const data = await getDashboard();
   const now = Date.now();
+  const weekAhead = now + 7 * 86400_000;
+  const monthAgo = now - 30 * 86400_000;
+  const shopName = data.shopName;
 
   const schedule: ScheduleRow[] = data.schedule.map((v, i) => {
-    const next = v.nextServiceAt?.getTime() ?? now + 9e9;
-    const days = Math.round((next - now) / 86400_000);
+    const next = v.nextServiceAt?.getTime() ?? null;
+    const isDueSoon = next !== null && next <= weekAhead;
+    const isNew = v.createdAt ? v.createdAt.getTime() >= monthAgo : false;
+
     let status: ScheduleRow["status"] = "whatsapp";
-    let statusLabel = "Sent via WhatsApp";
-    if (days < 0) {
-      status = "overdue";
-      statusLabel = `Overdue ${Math.abs(days)}d`;
-    } else if (days <= 3) {
-      status = "due-soon";
-      statusLabel = `Due in ${days}d`;
+    let statusLabel = "Active";
+    if (next !== null) {
+      const days = Math.round((next - now) / 86400_000);
+      if (days < 0) {
+        status = "overdue";
+        statusLabel = `Overdue ${Math.abs(days)}d`;
+      } else if (days <= 7) {
+        status = "due-soon";
+        statusLabel = `Due in ${days}d`;
+      } else {
+        statusLabel = "Scheduled";
+      }
+    } else {
+      statusLabel = isNew ? "New customer" : "Active";
     }
+
     return {
-      id: v.vid ?? String(i),
+      id: v.cid ?? String(i),
       customer: v.customer,
-      vehicle: [v.make, v.model].filter(Boolean).join(" ") +
-        (v.oilGrade ? ` · ${v.oilGrade}` : ""),
+      vehicle:
+        [v.make, v.model].filter(Boolean).join(" ") +
+          (v.oilGrade ? ` · ${v.oilGrade}` : "") || "No vehicle on file",
       service: "Oil change",
-      plate: v.plate,
+      plate: v.plate ?? "—",
       mobile: v.mobile ?? "—",
       nextVisit: fmtDate(v.nextServiceAt),
       lastVisit: fmtDate(v.lastServiceAt),
       mileage: "—",
       status,
       statusLabel,
-      group: days <= 7 ? "due-soon" : "new",
+      isDueSoon,
+      isNew,
     };
   });
 
-  const bays: BaySlot[] = [
-    data.bays[0]
-      ? {
-          label: "Bay 1",
-          plate: data.bays[0].plate,
-          job: [data.bays[0].make, data.bays[0].model]
-            .filter(Boolean)
-            .join(" "),
-        }
-      : { label: "Bay 1", plate: null },
-    data.bays[1]
-      ? {
-          label: "Bay 2",
-          plate: data.bays[1].plate,
-          job: [data.bays[1].make, data.bays[1].model]
-            .filter(Boolean)
-            .join(" "),
-        }
-      : { label: "Bay 2", plate: null },
-    { label: "Bay 3", plate: null },
-  ];
-
   return (
     <div className="space-y-5">
-      <KpiCards kpis={{ ...data.kpis, baysLive: data.bays.length }} />
+      <KpiCards kpis={{ ...data.kpis, baysLive: data.baySessions.length }} />
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
         <div className="space-y-5 xl:col-span-2">
-          <ActiveBays bays={bays} />
-          <ServiceSchedule data={schedule} />
+          <ActiveBays
+            bayCount={data.bayCount}
+            sessions={data.baySessions.map((b) => ({
+              bayNo: b.bayNo,
+              label: b.label,
+              note: b.note,
+              startedAt: b.startedAt,
+            }))}
+            customers={data.customers}
+          />
+          <ServiceSchedule data={schedule} shopName={shopName} />
         </div>
         <div className="space-y-5">
           <LowStockWatch
@@ -92,6 +94,9 @@ export default async function DashboardPage() {
               stock: p.stock,
               minStock: p.minStock,
             }))}
+            suppliers={data.suppliers.map((s) => ({ id: s.id, name: s.name, mobile: s.mobile }))}
+            products={data.products}
+            shopName={shopName}
           />
           <KhataPayments
             data={{

@@ -14,6 +14,7 @@ export async function updateShop(input: {
   address?: string | null;
   ntn?: string | null;
   logoUrl?: string | null;
+  bayCount?: number;
 }): Promise<ActionResult> {
   try {
     const SHOP_ID = await requireShopId();
@@ -23,6 +24,10 @@ export async function updateShop(input: {
     if (input.logoUrl && input.logoUrl.length > 700_000) {
       return { ok: false, error: "Logo is too large — use an image under ~500 KB." };
     }
+    const bayCount =
+      input.bayCount !== undefined
+        ? Math.min(12, Math.max(1, Math.round(input.bayCount)))
+        : undefined;
     await db
       .update(shops)
       .set({
@@ -31,6 +36,7 @@ export async function updateShop(input: {
         address: input.address?.trim() || null,
         ntn: input.ntn?.trim() || null,
         ...(input.logoUrl !== undefined ? { logoUrl: input.logoUrl || null } : {}),
+        ...(bayCount !== undefined ? { bayCount } : {}),
       })
       .where(eq(shops.id, SHOP_ID));
     revalidatePath("/settings");
