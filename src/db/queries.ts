@@ -238,7 +238,16 @@ export async function getAnalytics() {
 
   const totalSales = inv.reduce((s, i) => s + i.total, 0);
   const totalCollected = inv.reduce((s, i) => s + i.amountReceived, 0);
-  const outstanding = inv.reduce((s, i) => s + i.remaining, 0);
+  // Outstanding Khata = what customers actually still owe (their live
+  // balances), not the credit originally issued on invoices — so it drops
+  // when a repayment is recorded on the Khata page.
+  const khataRows = await db
+    .select({
+      outstanding: sql<number>`coalesce(sum(${customers.khataBalance}), 0)`,
+    })
+    .from(customers)
+    .where(and(eq(customers.shopId, SHOP_ID), sql`${customers.khataBalance} > 0`));
+  const outstanding = Number(khataRows[0]?.outstanding ?? 0);
 
   const items = await db
     .select({

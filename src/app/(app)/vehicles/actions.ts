@@ -13,6 +13,7 @@ function revalidate() {
   revalidatePath("/vehicles");
   revalidatePath("/dashboard");
   revalidatePath("/pos");
+  revalidatePath("/analytics");
 }
 
 export async function addCustomerVehicle(input: {
