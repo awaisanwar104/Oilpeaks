@@ -10,6 +10,15 @@ import { hashPassword, verifyPassword, startSession, endSession } from "@/lib/au
 
 export type AuthResult = { ok: false; error: string } | void;
 
+function dbErrorMessage(e: unknown): string {
+  const msg = e instanceof Error ? e.message : String(e);
+  if (/duplicate key|unique/i.test(msg))
+    return "An account with this email already exists. Try logging in.";
+  if (/relation .* does not exist|column .* does not exist/i.test(msg))
+    return "The database isn't set up yet. Run the latest setup SQL in Neon, then try again.";
+  return "Something went wrong. Please try again.";
+}
+
 export async function signup(input: {
   shop: string;
   email: string;
@@ -25,28 +34,37 @@ export async function signup(input: {
   if (!password || password.length < 8)
     return { ok: false, error: "Password must be at least 8 characters" };
 
-  const [existing] = await db
-    .select({ id: users.id })
-    .from(users)
-    .where(eq(users.email, email));
-  if (existing)
-    return { ok: false, error: "An account with this email already exists" };
+  try {
+    const [existing] = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.email, email));
+    if (existing)
+      return { ok: false, error: "An account with this email already exists. Try logging in." };
 
-  const shopId = "shop_" + randomUUID().slice(0, 12);
-  const userId = randomUUID();
+    const shopId = "shop_" + randomUUID().slice(0, 12);
+    const userId = randomUUID();
 
-  await db.insert(shops).values({ id: shopId, name: shopName, brand: "Oilpeaks" });
-  await db.insert(users).values({
-    id: userId,
-    shopId,
-    name: shopName,
-    email,
-    passwordHash: hashPassword(password),
-    role: "manager",
-  });
-  await seedShopDefaults(shopId);
+    await db.insert(shops).values({ id: shopId, name: shopName, brand: "Oilpeaks" });
+    await db.insert(users).values({
+      id: userId,
+      shopId,
+      name: shopName,
+      email,
+      passwordHash: hashPassword(password),
+      role: "manager",
+    });
+    // Starter categories are a convenience — never let them block signup.
+    try {
+      await seedShopDefaults(shopId);
+    } catch {
+      // ignore: shop can add categories later
+    }
 
-  await startSession({ userId, shopId, name: shopName });
+    await startSession({ userId, shopId, name: shopName });
+  } catch (e) {
+    return { ok: false, error: dbErrorMessage(e) };
+  }
   redirect("/dashboard");
 }
 
@@ -59,11 +77,15 @@ export async function login(input: {
   if (!email || !password)
     return { ok: false, error: "Enter your email and password" };
 
-  const [user] = await db.select().from(users).where(eq(users.email, email));
-  if (!user || !user.passwordHash || !verifyPassword(password, user.passwordHash))
-    return { ok: false, error: "Incorrect email or password" };
+  try {
+    const [user] = await db.select().from(users).where(eq(users.email, email));
+    if (!user || !user.passwordHash || !verifyPassword(password, user.passwordHash))
+      return { ok: false, error: "Incorrect email or password" };
 
-  await startSession({ userId: user.id, shopId: user.shopId, name: user.name });
+    await startSession({ userId: user.id, shopId: user.shopId, name: user.name });
+  } catch (e) {
+    return { ok: false, error: dbErrorMessage(e) };
+  }
   redirect("/dashboard");
 }
 

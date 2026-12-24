@@ -24,22 +24,22 @@ ALTER TABLE "products" ADD COLUMN IF NOT EXISTS "brand_id" text;
 DO $$ BEGIN
   ALTER TABLE "categories" ADD CONSTRAINT "categories_shop_id_shops_id_fk"
     FOREIGN KEY ("shop_id") REFERENCES "shops"("id");
-EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+EXCEPTION WHEN duplicate_object OR duplicate_table THEN NULL; END $$;
 
 DO $$ BEGIN
   ALTER TABLE "brands" ADD CONSTRAINT "brands_shop_id_shops_id_fk"
     FOREIGN KEY ("shop_id") REFERENCES "shops"("id");
-EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+EXCEPTION WHEN duplicate_object OR duplicate_table THEN NULL; END $$;
 
 DO $$ BEGIN
   ALTER TABLE "products" ADD CONSTRAINT "products_category_id_categories_id_fk"
     FOREIGN KEY ("category_id") REFERENCES "categories"("id");
-EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+EXCEPTION WHEN duplicate_object OR duplicate_table THEN NULL; END $$;
 
 DO $$ BEGIN
   ALTER TABLE "products" ADD CONSTRAINT "products_brand_id_brands_id_fk"
     FOREIGN KEY ("brand_id") REFERENCES "brands"("id");
-EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+EXCEPTION WHEN duplicate_object OR duplicate_table THEN NULL; END $$;
 
 -- 4) Backfill categories from existing products' legacy "kind" -------------
 INSERT INTO "categories" ("id", "shop_id", "name", "is_service", "sort_order")
