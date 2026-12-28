@@ -1,14 +1,21 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Truck, Plus, Pencil, Trash2, MessageCircle, Search, Phone, Wallet } from "lucide-react";
+import { Truck, Plus, Pencil, Trash2, MessageCircle, Search, Phone, Wallet, History } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { Field, Input } from "@/components/ui/field";
 import { pkr } from "@/lib/utils";
-import { createSupplier, updateSupplier, deleteSupplier, paySupplier } from "@/app/(app)/suppliers/actions";
+import {
+  createSupplier,
+  updateSupplier,
+  deleteSupplier,
+  paySupplier,
+  getSupplierLedger,
+  type LedgerEntry,
+} from "@/app/(app)/suppliers/actions";
 
 export type SupplierRow = {
   id: string;
@@ -34,6 +41,7 @@ export function SuppliersManager({ suppliers }: { suppliers: SupplierRow[] }) {
   const [editing, setEditing] = useState<SupplierRow | null>(null);
   const [adding, setAdding] = useState(false);
   const [paying, setPaying] = useState<SupplierRow | null>(null);
+  const [ledger, setLedger] = useState<SupplierRow | null>(null);
 
   const totalPayable = useMemo(
     () => suppliers.reduce((s, x) => s + (x.payableBalance > 0 ? x.payableBalance : 0), 0),
@@ -158,6 +166,12 @@ export function SuppliersManager({ suppliers }: { suppliers: SupplierRow[] }) {
                 </div>
                 <div className="mt-2.5 flex gap-2">
                   <button
+                    onClick={() => setLedger(s)}
+                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-surface)] py-2 text-xs font-semibold text-[var(--color-ink)] hover:bg-[#fafbfc]"
+                  >
+                    <History className="size-3.5" /> Ledger
+                  </button>
+                  <button
                     onClick={() => message(s)}
                     disabled={!s.mobile}
                     className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-[var(--color-brand-600)] py-2 text-xs font-semibold text-white hover:bg-[var(--color-brand-700)] disabled:opacity-40"
@@ -237,6 +251,13 @@ export function SuppliersManager({ suppliers }: { suppliers: SupplierRow[] }) {
                           <MessageCircle className="size-3.5" /> Message
                         </button>
                         <button
+                          onClick={() => setLedger(s)}
+                          title="Ledger — purchases & payments"
+                          className="grid size-8 place-items-center rounded-lg text-[var(--color-ink-soft)] hover:bg-[#f1f3f6]"
+                        >
+                          <History className="size-4" />
+                        </button>
+                        <button
                           onClick={() => setEditing(s)}
                           title="Edit"
                           className="grid size-8 place-items-center rounded-lg text-[var(--color-ink-soft)] hover:bg-[#f1f3f6]"
@@ -287,7 +308,66 @@ export function SuppliersManager({ suppliers }: { suppliers: SupplierRow[] }) {
           }}
         />
       )}
+
+      {ledger && <LedgerModal supplier={ledger} onClose={() => setLedger(null)} />}
     </div>
+  );
+}
+
+function LedgerModal({ supplier, onClose }: { supplier: SupplierRow; onClose: () => void }) {
+  const [entries, setEntries] = useState<LedgerEntry[] | null>(null);
+
+  useEffect(() => {
+    getSupplierLedger(supplier.id).then((res) => setEntries(res.ok ? res.entries : []));
+  }, [supplier.id]);
+
+  function fmt(iso: string) {
+    return new Date(iso).toLocaleDateString("en-PK", { day: "2-digit", month: "short", year: "numeric" });
+  }
+
+  return (
+    <Modal open onClose={onClose} title={`${supplier.name} · ledger`} className="max-w-lg">
+      <div className="space-y-3">
+        {supplier.payableBalance > 0 && (
+          <div className="flex items-center justify-between rounded-xl bg-[var(--color-warning-soft)] px-3 py-2">
+            <span className="text-[12px] font-medium text-[var(--color-warning)]">Currently owed</span>
+            <span className="text-[13px] font-semibold tnum text-[var(--color-warning)]">{pkr(supplier.payableBalance)}</span>
+          </div>
+        )}
+        {entries === null ? (
+          <p className="py-6 text-center text-[13px] text-[var(--color-ink-faint)]">Loading…</p>
+        ) : entries.length === 0 ? (
+          <p className="py-6 text-center text-[13px] text-[var(--color-ink-faint)]">No purchases or payments yet.</p>
+        ) : (
+          <ul className="divide-y divide-[var(--color-line)]">
+            {entries.map((e) => (
+              <li key={`${e.kind}-${e.id}`} className="flex items-center justify-between gap-3 py-2.5">
+                <div className="min-w-0">
+                  <div className={`text-[13px] font-medium ${e.kind === "purchase" && e.voided ? "text-[var(--color-ink-faint)] line-through" : "text-[var(--color-ink)]"}`}>
+                    {e.kind === "purchase"
+                      ? `Purchase${e.reference ? ` · #${e.reference}` : ""}${e.voided ? " (voided)" : ""}`
+                      : `Payment${e.note ? ` · ${e.note}` : ""}`}
+                  </div>
+                  <div className="text-[12px] text-[var(--color-ink-faint)]">{fmt(e.createdAt)}</div>
+                </div>
+                <div className="shrink-0 text-right">
+                  {e.kind === "purchase" ? (
+                    <>
+                      <div className="text-[13px] font-semibold tnum text-[var(--color-ink)]">{pkr(e.amount)}</div>
+                      {!e.voided && e.remaining > 0 && (
+                        <div className="text-[11px] tnum text-[var(--color-warning)]">{pkr(e.remaining)} owed</div>
+                      )}
+                    </>
+                  ) : (
+                    <div className="text-[13px] font-semibold tnum text-[var(--color-positive)]">− {pkr(e.amount)}</div>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </Modal>
   );
 }
 

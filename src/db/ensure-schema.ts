@@ -124,6 +124,16 @@ const STATEMENTS: string[] = [
   // reversed (stock + money) and excluded from all income math.
   `ALTER TABLE "invoices" ADD COLUMN IF NOT EXISTS "voided_at" timestamptz`,
   `ALTER TABLE "purchases" ADD COLUMN IF NOT EXISTS "voided_at" timestamptz`,
+  // Khata repayment ledger — when/how much each customer paid down.
+  `CREATE TABLE IF NOT EXISTS "khata_payments" (
+     "id" text PRIMARY KEY NOT NULL,
+     "shop_id" text NOT NULL,
+     "customer_id" text NOT NULL,
+     "amount" double precision NOT NULL,
+     "note" text,
+     "created_at" timestamptz DEFAULT now() NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS "khata_payments_shop_idx" ON "khata_payments" ("shop_id", "customer_id")`,
   // Backfill categories from each product's legacy "kind".
   `INSERT INTO "categories" ("id", "shop_id", "name", "is_service", "sort_order")
    SELECT DISTINCT 'cat_' || md5(p.shop_id || '|' || p.kind), p.shop_id,
@@ -174,6 +184,7 @@ async function run(): Promise<void> {
     await db.execute(sql`select 1 from "supplier_payments" limit 0`);
     await db.execute(sql`select "voided_at" from "invoices" limit 0`);
     await db.execute(sql`select "voided_at" from "purchases" limit 0`);
+    await db.execute(sql`select 1 from "khata_payments" limit 0`);
     schemaCurrent = true;
   } catch {
     // Column missing (or table empty of these columns) -> apply the upgrade.
