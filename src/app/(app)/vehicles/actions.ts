@@ -102,6 +102,178 @@ export async function addCustomerVehicle(input: {
   }
 }
 
+export type VehicleRow = {
+  id: string;
+  plate: string;
+  make: string | null;
+  model: string | null;
+  oilGrade: string | null;
+  mileage: number | null;
+};
+export type VehiclesResult = { ok: true; vehicles: VehicleRow[] } | { ok: false; error: string };
+
+async function ownsCustomer(customerId: string, shopId: string): Promise<boolean> {
+  const [c] = await db
+    .select({ id: customers.id })
+    .from(customers)
+    .where(and(eq(customers.id, customerId), eq(customers.shopId, shopId)));
+  return Boolean(c);
+}
+
+async function ownsVehicleViaCustomer(vehicleId: string, shopId: string): Promise<boolean> {
+  const [v] = await db
+    .select({ id: vehicles.id })
+    .from(vehicles)
+    .innerJoin(customers, eq(vehicles.customerId, customers.id))
+    .where(and(eq(vehicles.id, vehicleId), eq(customers.shopId, shopId)));
+  return Boolean(v);
+}
+
+export async function updateCustomer(input: {
+  id: string;
+  name: string;
+  mobile: string | null;
+}): Promise<ActionResult> {
+  try {
+    const SHOP_ID = await requireShopId();
+    const name = input.name?.trim();
+    if (!name) return { ok: false, error: "Name is required" };
+    await db
+      .update(customers)
+      .set({ name, mobile: input.mobile?.trim() || null })
+      .where(and(eq(customers.id, input.id), eq(customers.shopId, SHOP_ID)));
+    revalidate();
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Failed" };
+  }
+}
+
+// Delete a customer — only when it's safe (no invoices, no khata owed). Removes
+// their vehicles too.
+export async function deleteCustomer(id: string): Promise<ActionResult> {
+  try {
+    const SHOP_ID = await requireShopId();
+    if (!(await ownsCustomer(id, SHOP_ID))) return { ok: false, error: "Customer not found" };
+
+    const [inv] = await db
+      .select({ c: sql<number>`count(*)` })
+      .from(invoices)
+      .where(and(eq(invoices.customerId, id), eq(invoices.shopId, SHOP_ID)));
+    if (Number(inv?.c ?? 0) > 0)
+      return { ok: false, error: "This customer has sales history, so they can't be deleted." };
+
+    const [cust] = await db.select({ bal: customers.khataBalance }).from(customers).where(eq(customers.id, id));
+    if (Number(cust?.bal ?? 0) > 0)
+      return { ok: false, error: "Clear their khata balance before deleting." };
+
+    await db.delete(vehicles).where(eq(vehicles.customerId, id));
+    await db.delete(customers).where(and(eq(customers.id, id), eq(customers.shopId, SHOP_ID)));
+    revalidate();
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Failed" };
+  }
+}
+
+export async function getCustomerVehicles(customerId: string): Promise<VehiclesResult> {
+  try {
+    const SHOP_ID = await requireShopId();
+    if (!(await ownsCustomer(customerId, SHOP_ID))) return { ok: false, error: "Customer not found" };
+    const rows = await db
+      .select({
+        id: vehicles.id,
+        plate: vehicles.plate,
+        make: vehicles.make,
+        model: vehicles.model,
+        oilGrade: vehicles.oilGrade,
+        mileage: vehicles.mileage,
+      })
+      .from(vehicles)
+      .where(eq(vehicles.customerId, customerId));
+    return { ok: true, vehicles: rows.map((v) => ({ ...v, mileage: v.mileage ?? null })) };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Failed" };
+  }
+}
+
+export async function addVehicle(input: {
+  customerId: string;
+  plate: string;
+  make: string | null;
+  model: string | null;
+  oilGrade: string | null;
+  mileage: number | null;
+}): Promise<ActionResult> {
+  try {
+    const SHOP_ID = await requireShopId();
+    if (!(await ownsCustomer(input.customerId, SHOP_ID))) return { ok: false, error: "Customer not found" };
+    const plate = input.plate?.trim();
+    if (!plate) return { ok: false, error: "Plate is required" };
+    await db.insert(vehicles).values({
+      id: randomUUID(),
+      customerId: input.customerId,
+      plate,
+      make: input.make?.trim() || null,
+      model: input.model?.trim() || null,
+      oilGrade: input.oilGrade?.trim() || null,
+      mileage: input.mileage != null && input.mileage > 0 ? Math.floor(input.mileage) : null,
+    });
+    revalidate();
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Failed" };
+  }
+}
+
+export async function updateVehicle(input: {
+  id: string;
+  plate: string;
+  make: string | null;
+  model: string | null;
+  oilGrade: string | null;
+  mileage: number | null;
+}): Promise<ActionResult> {
+  try {
+    const SHOP_ID = await requireShopId();
+    if (!(await ownsVehicleViaCustomer(input.id, SHOP_ID))) return { ok: false, error: "Vehicle not found" };
+    const plate = input.plate?.trim();
+    if (!plate) return { ok: false, error: "Plate is required" };
+    await db
+      .update(vehicles)
+      .set({
+        plate,
+        make: input.make?.trim() || null,
+        model: input.model?.trim() || null,
+        oilGrade: input.oilGrade?.trim() || null,
+        mileage: input.mileage != null && input.mileage > 0 ? Math.floor(input.mileage) : null,
+      })
+      .where(eq(vehicles.id, input.id));
+    revalidate();
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Failed" };
+  }
+}
+
+export async function deleteVehicle(vehicleId: string): Promise<ActionResult> {
+  try {
+    const SHOP_ID = await requireShopId();
+    if (!(await ownsVehicleViaCustomer(vehicleId, SHOP_ID))) return { ok: false, error: "Vehicle not found" };
+    const [inv] = await db
+      .select({ c: sql<number>`count(*)` })
+      .from(invoices)
+      .where(eq(invoices.vehicleId, vehicleId));
+    if (Number(inv?.c ?? 0) > 0)
+      return { ok: false, error: "This vehicle has sales history, so it can't be deleted." };
+    await db.delete(vehicles).where(eq(vehicles.id, vehicleId));
+    revalidate();
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Failed" };
+  }
+}
+
 export async function recordKhataPayment(
   customerId: string,
   amount: number,

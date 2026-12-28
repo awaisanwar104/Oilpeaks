@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Plus, HandCoins, History, Eye } from "lucide-react";
+import { Plus, HandCoins, History, Eye, Pencil, Trash2, Car } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -14,7 +14,14 @@ import {
   addCustomerVehicle,
   recordKhataPayment,
   getCustomerInvoices,
+  getCustomerVehicles,
+  updateCustomer,
+  deleteCustomer,
+  addVehicle,
+  updateVehicle,
+  deleteVehicle,
   type CustomerInvoice,
+  type VehicleRow,
 } from "@/app/(app)/vehicles/actions";
 
 export type KhataRow = {
@@ -45,6 +52,9 @@ export function VehiclesManager({ rows }: { rows: KhataRow[] }) {
   // Purchase history for one customer.
   const [history, setHistory] = React.useState<KhataRow | null>(null);
   const [historyItems, setHistoryItems] = React.useState<CustomerInvoice[] | null>(null);
+
+  // Edit customer + their vehicles.
+  const [editing, setEditing] = React.useState<KhataRow | null>(null);
 
   function openHistory(r: KhataRow) {
     setHistory(r);
@@ -105,6 +115,12 @@ export function VehiclesManager({ rows }: { rows: KhataRow[] }) {
                     className="inline-flex items-center gap-1 rounded-lg border border-[var(--color-line-strong)] px-3 py-1.5 text-xs font-medium text-[var(--color-ink-soft)] hover:bg-[#f1f3f6]"
                   >
                     <History className="size-3.5" /> History
+                  </button>
+                  <button
+                    onClick={() => { setError(null); setEditing(r); }}
+                    className="inline-flex items-center gap-1 rounded-lg border border-[var(--color-line-strong)] px-3 py-1.5 text-xs font-medium text-[var(--color-ink-soft)] hover:bg-[#f1f3f6]"
+                  >
+                    <Pencil className="size-3.5" /> Edit
                   </button>
                 </div>
               </div>
@@ -167,6 +183,13 @@ export function VehiclesManager({ rows }: { rows: KhataRow[] }) {
                       className="inline-flex items-center gap-1 rounded-lg border border-[var(--color-line-strong)] px-3 py-1.5 text-xs font-medium text-[var(--color-ink-soft)] hover:bg-[#f1f3f6] hover:text-[var(--color-ink)]"
                     >
                       <History className="size-3.5" /> History
+                    </button>
+                    <button
+                      onClick={() => { setError(null); setEditing(r); }}
+                      title="Edit customer & vehicles"
+                      className="grid size-8 place-items-center rounded-lg text-[var(--color-ink-soft)] hover:bg-[#f1f3f6] hover:text-[var(--color-ink)]"
+                    >
+                      <Pencil className="size-4" />
                     </button>
                   </div>
                 </td>
@@ -301,7 +324,205 @@ export function VehiclesManager({ rows }: { rows: KhataRow[] }) {
           </div>
         )}
       </Modal>
+
+      {editing && (
+        <CustomerEditor
+          row={editing}
+          onClose={() => setEditing(null)}
+          onDone={() => { setEditing(null); router.refresh(); }}
+        />
+      )}
     </Card>
+  );
+}
+
+function CustomerEditor({
+  row,
+  onClose,
+  onDone,
+}: {
+  row: KhataRow;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const [pending, start] = React.useTransition();
+  const [error, setError] = React.useState<string | null>(null);
+  const [name, setName] = React.useState(row.name);
+  const [mobile, setMobile] = React.useState(row.mobile ?? "");
+  const [vehicles, setVehicles] = React.useState<VehicleRow[] | null>(null);
+  const [adding, setAdding] = React.useState(false);
+
+  const load = React.useCallback(() => {
+    getCustomerVehicles(row.id).then((res) => setVehicles(res.ok ? res.vehicles : []));
+  }, [row.id]);
+  React.useEffect(() => { load(); }, [load]);
+
+  function saveCustomer() {
+    setError(null);
+    start(async () => {
+      const r = await updateCustomer({ id: row.id, name, mobile: mobile || null });
+      if (!r.ok) setError(r.error ?? "Failed");
+      else onDone();
+    });
+  }
+
+  function removeCustomer() {
+    if (!confirm(`Delete "${row.name}"? This can't be undone.`)) return;
+    setError(null);
+    start(async () => {
+      const r = await deleteCustomer(row.id);
+      if (!r.ok) setError(r.error ?? "Failed");
+      else onDone();
+    });
+  }
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={`Edit ${row.name}`}
+      className="max-w-lg"
+      footer={
+        <>
+          <Button variant="ghost" size="sm" onClick={removeCustomer} disabled={pending} className="mr-auto text-[var(--color-danger)]">
+            <Trash2 className="size-3.5" /> Delete
+          </Button>
+          <Button variant="secondary" size="sm" onClick={onClose} disabled={pending}>Close</Button>
+          <Button size="sm" onClick={saveCustomer} disabled={pending}>{pending ? "Saving…" : "Save"}</Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        {error && <p className="rounded-lg border border-[var(--color-danger)] bg-[var(--color-danger-soft)] px-3 py-2 text-[13px] text-[var(--color-danger)]">{error}</p>}
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Name"><Input value={name} onChange={(e) => setName(e.target.value)} /></Field>
+          <Field label="Mobile"><Input value={mobile} onChange={(e) => setMobile(e.target.value)} placeholder="0300-1234567" /></Field>
+        </div>
+
+        <div className="border-t border-[var(--color-line)] pt-3">
+          <div className="mb-2 flex items-center justify-between">
+            <span className="flex items-center gap-1.5 text-xs font-semibold text-[var(--color-ink-soft)]">
+              <Car className="size-3.5" /> Vehicles
+            </span>
+            <button
+              type="button"
+              onClick={() => setAdding((v) => !v)}
+              className="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--color-brand-600)] hover:text-[var(--color-brand-700)]"
+            >
+              <Plus className="size-3.5" /> Add vehicle
+            </button>
+          </div>
+
+          {adding && (
+            <VehicleForm
+              pending={pending}
+              onCancel={() => setAdding(false)}
+              onSubmit={(v) =>
+                start(async () => {
+                  const r = await addVehicle({ customerId: row.id, ...v });
+                  if (!r.ok) setError(r.error ?? "Failed");
+                  else { setAdding(false); load(); }
+                })
+              }
+            />
+          )}
+
+          {vehicles === null ? (
+            <p className="py-3 text-center text-[12px] text-[var(--color-ink-faint)]">Loading…</p>
+          ) : vehicles.length === 0 && !adding ? (
+            <p className="py-3 text-center text-[12px] text-[var(--color-ink-faint)]">No vehicles yet.</p>
+          ) : (
+            <div className="space-y-2">
+              {vehicles.map((v) => (
+                <VehicleForm
+                  key={v.id}
+                  vehicle={v}
+                  pending={pending}
+                  onSubmit={(data) =>
+                    start(async () => {
+                      const r = await updateVehicle({ id: v.id, ...data });
+                      if (!r.ok) setError(r.error ?? "Failed");
+                      else load();
+                    })
+                  }
+                  onDelete={() =>
+                    start(async () => {
+                      const r = await deleteVehicle(v.id);
+                      if (!r.ok) setError(r.error ?? "Failed");
+                      else load();
+                    })
+                  }
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+function VehicleForm({
+  vehicle,
+  pending,
+  onSubmit,
+  onDelete,
+  onCancel,
+}: {
+  vehicle?: VehicleRow;
+  pending: boolean;
+  onSubmit: (v: { plate: string; make: string | null; model: string | null; oilGrade: string | null; mileage: number | null }) => void;
+  onDelete?: () => void;
+  onCancel?: () => void;
+}) {
+  const [plate, setPlate] = React.useState(vehicle?.plate ?? "");
+  const [make, setMake] = React.useState(vehicle?.make ?? "");
+  const [model, setModel] = React.useState(vehicle?.model ?? "");
+  const [oilGrade, setOilGrade] = React.useState(vehicle?.oilGrade ?? "");
+  const [mileage, setMileage] = React.useState(vehicle?.mileage ? String(vehicle.mileage) : "");
+
+  return (
+    <div className="rounded-xl border border-[var(--color-line)] p-2.5 space-y-2">
+      <div className="grid grid-cols-2 gap-2">
+        <Input value={plate} onChange={(e) => setPlate(e.target.value)} placeholder="Plate *" />
+        <Input value={oilGrade} onChange={(e) => setOilGrade(e.target.value)} placeholder="Oil grade" />
+        <Input value={make} onChange={(e) => setMake(e.target.value)} placeholder="Make" />
+        <Input value={model} onChange={(e) => setModel(e.target.value)} placeholder="Model" />
+        <Input value={mileage} onChange={(e) => setMileage(e.target.value)} type="number" min={0} inputMode="numeric" placeholder="Mileage (km)" className="col-span-2" />
+      </div>
+      <div className="flex items-center justify-end gap-1.5">
+        {onCancel && (
+          <Button variant="ghost" size="sm" onClick={onCancel} disabled={pending}>Cancel</Button>
+        )}
+        {onDelete && (
+          <button
+            type="button"
+            onClick={onDelete}
+            disabled={pending}
+            className="grid size-8 place-items-center rounded-lg text-[var(--color-ink-faint)] hover:bg-[var(--color-danger-soft)] hover:text-[var(--color-danger)] disabled:opacity-40"
+            title="Delete vehicle"
+          >
+            <Trash2 className="size-4" />
+          </button>
+        )}
+        <Button
+          size="sm"
+          variant="secondary"
+          disabled={pending || !plate.trim()}
+          onClick={() =>
+            onSubmit({
+              plate: plate.trim(),
+              make: make.trim() || null,
+              model: model.trim() || null,
+              oilGrade: oilGrade.trim() || null,
+              mileage: mileage ? Number(mileage) : null,
+            })
+          }
+        >
+          {vehicle ? "Save" : "Add"}
+        </Button>
+      </div>
+    </div>
   );
 }
 
