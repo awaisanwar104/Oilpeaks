@@ -7,6 +7,7 @@ import { Stat } from "@/components/ui/stat";
 import { invoicesPage, invoiceTotals } from "@/db/queries";
 import { isInvoicePaid } from "@/lib/money";
 import { pkr, num } from "@/lib/utils";
+import { VoidSaleButton } from "@/components/incomes/void-sale-button";
 
 export const instant = false;
 
@@ -133,27 +134,29 @@ export default async function IncomesPage({
             {invoices.map((i) => {
               const paid = isInvoicePaid({ paymentType: i.paymentType, remaining: i.remaining, customerKhata: i.custKhata });
               return (
-                <Link
-                  key={i.id}
-                  href={`/receipt/${i.id}`}
-                  target="_blank"
-                  className="flex items-center justify-between gap-3 px-5 py-3 transition-colors hover:bg-[#fafbfc]"
-                >
-                  <div className="min-w-0">
-                    <div className="text-[13px] font-semibold tnum text-[var(--color-ink)]">{i.number}</div>
-                    <div className="truncate text-xs text-[var(--color-ink-soft)]">
-                      {i.customerName ?? "Walk-in"} · {fmt(i.createdAt)}
+                <div key={i.id} className="flex items-center gap-3 px-5 py-3">
+                  <Link
+                    href={`/receipt/${i.id}`}
+                    target="_blank"
+                    className="flex min-w-0 flex-1 items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-[13px] font-semibold tnum text-[var(--color-ink)]">{i.number}</div>
+                      <div className="truncate text-xs text-[var(--color-ink-soft)]">
+                        {i.customerName ?? "Walk-in"} · {fmt(i.createdAt)}
+                      </div>
+                      <div className="mt-1 flex items-center gap-1.5">
+                        <Badge tone="neutral">{i.paymentType === "khata" ? "Khata" : "Cash"}</Badge>
+                        {paid ? <Badge tone="positive">Paid</Badge> : <Badge tone="warning">Unpaid</Badge>}
+                      </div>
                     </div>
-                    <div className="mt-1 flex items-center gap-1.5">
-                      <Badge tone="neutral">{i.paymentType === "khata" ? "Khata" : "Cash"}</Badge>
-                      {paid ? <Badge tone="positive">Paid</Badge> : <Badge tone="warning">Unpaid</Badge>}
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span className="text-[15px] font-semibold tnum text-[var(--color-ink)]">{pkr(i.total)}</span>
+                      <Eye className="size-4 text-[var(--color-ink-faint)]" />
                     </div>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-2">
-                    <span className="text-[15px] font-semibold tnum text-[var(--color-ink)]">{pkr(i.total)}</span>
-                    <Eye className="size-4 text-[var(--color-ink-faint)]" />
-                  </div>
-                </Link>
+                  </Link>
+                  <VoidSaleButton invoiceId={i.id} number={i.number} iconOnly className="grid size-9 shrink-0 place-items-center rounded-lg text-[var(--color-ink-faint)] hover:bg-[var(--color-danger-soft)] hover:text-[var(--color-danger)] disabled:opacity-40" />
+                </div>
               );
             })}
           </div>
@@ -195,14 +198,17 @@ export default async function IncomesPage({
                         )}
                       </td>
                       <td className="px-3 py-3 text-right text-[13px] font-semibold tnum text-[var(--color-ink)]">{pkr(i.total)}</td>
-                      <td className="px-5 py-3 text-right">
-                        <Link
-                          href={`/receipt/${i.id}`}
-                          target="_blank"
-                          className="inline-flex items-center gap-1 rounded-lg border border-[var(--color-line-strong)] px-2.5 py-1.5 text-xs font-medium text-[var(--color-ink)] hover:bg-[#fafbfc]"
-                        >
-                          <Eye className="size-3.5" /> View
-                        </Link>
+                      <td className="px-5 py-3">
+                        <div className="flex items-center justify-end gap-1.5">
+                          <Link
+                            href={`/receipt/${i.id}`}
+                            target="_blank"
+                            className="inline-flex items-center gap-1 rounded-lg border border-[var(--color-line-strong)] px-2.5 py-1.5 text-xs font-medium text-[var(--color-ink)] hover:bg-[#fafbfc]"
+                          >
+                            <Eye className="size-3.5" /> View
+                          </Link>
+                          <VoidSaleButton invoiceId={i.id} number={i.number} />
+                        </div>
                       </td>
                     </tr>
                   );

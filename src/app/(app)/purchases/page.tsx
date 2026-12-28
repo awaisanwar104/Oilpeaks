@@ -22,6 +22,7 @@ export default async function PurchasesPage() {
         remaining: Number(p.remaining),
         note: p.note,
         createdAt: (p.createdAt as Date).toISOString(),
+        voidedAt: p.voidedAt ? (p.voidedAt as Date).toISOString() : null,
         supplierName: p.supplierName,
         itemCount: Number(p.itemCount),
       }))}

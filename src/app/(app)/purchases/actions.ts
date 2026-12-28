@@ -56,6 +56,60 @@ export async function getPurchaseDetail(purchaseId: string): Promise<PurchaseDet
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
+// Void a purchase: reverse its effects (stock added back out, supplier payable
+// reduced) and mark it voided so it's struck through in the list. Idempotent —
+// an already-voided purchase can't be voided twice.
+export async function voidPurchase(purchaseId: string): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const SHOP_ID = await requireShopId();
+    const [p] = await db
+      .select({
+        id: purchases.id,
+        supplierId: purchases.supplierId,
+        remaining: purchases.remaining,
+        voidedAt: purchases.voidedAt,
+      })
+      .from(purchases)
+      .where(and(eq(purchases.id, purchaseId), eq(purchases.shopId, SHOP_ID)));
+    if (!p) return { ok: false, error: "Purchase not found" };
+    if (p.voidedAt) return { ok: false, error: "This purchase is already voided" };
+
+    // Remove the stock this purchase had added (never below zero).
+    const items = await db
+      .select({ productId: purchaseItems.productId, qty: purchaseItems.qty })
+      .from(purchaseItems)
+      .where(eq(purchaseItems.purchaseId, purchaseId));
+    for (const i of items) {
+      if (!i.productId) continue;
+      await db
+        .update(products)
+        .set({ stock: sql`GREATEST(0, ${products.stock} - ${i.qty})` })
+        .where(and(eq(products.id, i.productId), eq(products.shopId, SHOP_ID)));
+    }
+
+    // Reverse the unpaid portion booked against the supplier (never below zero).
+    const remaining = Number(p.remaining) || 0;
+    if (p.supplierId && remaining > 0) {
+      await db
+        .update(suppliers)
+        .set({ payableBalance: sql`GREATEST(0, ${suppliers.payableBalance} - ${remaining})` })
+        .where(and(eq(suppliers.id, p.supplierId), eq(suppliers.shopId, SHOP_ID)));
+    }
+
+    await db
+      .update(purchases)
+      .set({ voidedAt: new Date() })
+      .where(and(eq(purchases.id, purchaseId), eq(purchases.shopId, SHOP_ID)));
+
+    revalidate();
+    log.info("purchase_voided", { shopId: SHOP_ID, purchaseId });
+    return { ok: true };
+  } catch (e) {
+    log.error("purchase_void_failed", e);
+    return { ok: false, error: e instanceof Error ? e.message : "Failed to void purchase" };
+  }
+}
+
 function revalidate() {
   revalidatePath("/purchases");
   revalidatePath("/suppliers");

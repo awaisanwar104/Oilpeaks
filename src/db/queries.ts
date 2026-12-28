@@ -1,5 +1,5 @@
 import "server-only";
-import { and, desc, eq, gte, lte, asc, or, ilike, sql } from "drizzle-orm";
+import { and, desc, eq, gte, lte, asc, or, ilike, isNull, sql } from "drizzle-orm";
 import { db } from "./index";
 import { collectedFromSales } from "@/lib/money";
 import {
@@ -74,7 +74,7 @@ export async function getDashboard() {
       db
         .select()
         .from(invoices)
-        .where(and(eq(invoices.shopId, SHOP_ID), gte(invoices.createdAt, new Date(todaySec * 1000)))),
+        .where(and(eq(invoices.shopId, SHOP_ID), isNull(invoices.voidedAt), gte(invoices.createdAt, new Date(todaySec * 1000)))),
       db.select().from(products).where(eq(products.shopId, SHOP_ID)),
       db
         .select({
@@ -225,6 +225,7 @@ async function khataOutstanding(shopId: string): Promise<number> {
         and(
           eq(invoices.shopId, shopId),
           eq(invoices.paymentType, "khata"),
+          isNull(invoices.voidedAt),
           sql`${invoices.customerId} is null`,
           sql`${invoices.remaining} > 0`,
         ),
@@ -235,7 +236,9 @@ async function khataOutstanding(shopId: string): Promise<number> {
 }
 
 function invoiceWhere(shopId: string, f: InvoiceFilters) {
-  const conds = [eq(invoices.shopId, shopId)];
+  // Voided (returned) sales are reversed everywhere, so they never appear in the
+  // Incomes list or its totals. The receipt URL still resolves (with a banner).
+  const conds = [eq(invoices.shopId, shopId), isNull(invoices.voidedAt)];
   const q = f.query?.trim();
   if (q) {
     conds.push(or(ilike(invoices.customerName, `%${q}%`), ilike(invoices.number, `%${q}%`))!);
@@ -358,7 +361,7 @@ export async function getAnalytics() {
   const inv = await db
     .select()
     .from(invoices)
-    .where(eq(invoices.shopId, SHOP_ID))
+    .where(and(eq(invoices.shopId, SHOP_ID), isNull(invoices.voidedAt)))
     .orderBy(desc(invoices.createdAt));
 
   const totalSales = inv.reduce((s, i) => s + i.total, 0);
@@ -377,7 +380,7 @@ export async function getAnalytics() {
     })
     .from(invoiceItems)
     .innerJoin(invoices, eq(invoiceItems.invoiceId, invoices.id))
-    .where(eq(invoices.shopId, SHOP_ID))
+    .where(and(eq(invoices.shopId, SHOP_ID), isNull(invoices.voidedAt)))
     .groupBy(invoiceItems.productId, invoiceItems.name)
     .orderBy(sql`sum(${invoiceItems.amount}) desc`)
     .limit(6);
@@ -441,6 +444,7 @@ export async function getPurchases(limit = 100) {
       remaining: purchases.remaining,
       note: purchases.note,
       createdAt: purchases.createdAt,
+      voidedAt: purchases.voidedAt,
       supplierId: purchases.supplierId,
       supplierName: suppliers.name,
       itemCount: sql<number>`(select count(*) from ${purchaseItems} where ${purchaseItems.purchaseId} = ${purchases.id})`,

@@ -244,6 +244,68 @@ export async function createInvoice(
   }
 }
 
+/**
+ * Void (return) a sale: put the stock back, reverse any khata the customer owed
+ * on it, and mark the invoice voided so it drops out of all income totals and
+ * the Incomes list. The public receipt still resolves (with a "Voided" banner).
+ * Idempotent — an already-voided sale can't be voided again.
+ */
+export async function voidInvoice(invoiceId: string): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const SHOP_ID = await requireShopId();
+    const [inv] = await db
+      .select({
+        id: invoices.id,
+        customerId: invoices.customerId,
+        remaining: invoices.remaining,
+        voidedAt: invoices.voidedAt,
+      })
+      .from(invoices)
+      .where(and(eq(invoices.id, invoiceId), eq(invoices.shopId, SHOP_ID)));
+    if (!inv) return { ok: false, error: "Sale not found" };
+    if (inv.voidedAt) return { ok: false, error: "This sale is already voided" };
+
+    // Put stock back for every physical product on the sale.
+    const items = await db
+      .select({ productId: invoiceItems.productId, quantity: invoiceItems.quantity })
+      .from(invoiceItems)
+      .where(eq(invoiceItems.invoiceId, invoiceId));
+    for (const it of items) {
+      await db
+        .update(products)
+        .set({ stock: sql`${products.stock} + ${it.quantity}` })
+        .where(
+          sql`${products.id} = ${it.productId} AND ${products.isService} = false AND ${products.shopId} = ${SHOP_ID}`,
+        );
+    }
+
+    // Reverse the khata this sale added to the customer's balance (never below 0).
+    const remaining = Number(inv.remaining) || 0;
+    if (remaining > 0 && inv.customerId) {
+      await db
+        .update(customers)
+        .set({ khataBalance: sql`GREATEST(0, ${customers.khataBalance} - ${remaining})` })
+        .where(and(eq(customers.id, inv.customerId), eq(customers.shopId, SHOP_ID)));
+    }
+
+    await db
+      .update(invoices)
+      .set({ voidedAt: new Date() })
+      .where(and(eq(invoices.id, invoiceId), eq(invoices.shopId, SHOP_ID)));
+
+    revalidatePath("/incomes");
+    revalidatePath("/dashboard");
+    revalidatePath("/analytics");
+    revalidatePath("/products");
+    revalidatePath("/vehicles");
+    log.info("invoice_voided", { shopId: SHOP_ID, invoiceId });
+    return { ok: true };
+  } catch (e) {
+    log.error("invoice_void_failed", e);
+    return { ok: false, error: e instanceof Error ? e.message : "Failed to void sale" };
+  }
+}
+
 /** Look up an already-recorded invoice by its idempotency key. */
 async function existingInvoice(
   shopId: string,

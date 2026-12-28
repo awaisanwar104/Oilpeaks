@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { pkr, num } from "@/lib/utils";
-import { createPurchase, getPurchaseDetail, type PurchaseDetailItem } from "@/app/(app)/purchases/actions";
+import { createPurchase, getPurchaseDetail, voidPurchase, type PurchaseDetailItem } from "@/app/(app)/purchases/actions";
 
 export type ProductOpt = { id: string; name: string; cost: number };
 export type SupplierOpt = { id: string; name: string };
@@ -20,6 +20,7 @@ export type PurchaseRow = {
   remaining: number;
   note: string | null;
   createdAt: string; // ISO
+  voidedAt: string | null; // ISO when voided/returned
   supplierName: string | null;
   itemCount: number;
 };
@@ -63,6 +64,7 @@ export function PurchasesManager({
   const [detailItems, setDetailItems] = useState<PurchaseDetailItem[] | null>(null);
 
   function openDetail(p: PurchaseRow) {
+    setError(null);
     setDetail(p);
     setDetailItems(null);
     getPurchaseDetail(p.id).then((res) => setDetailItems(res.ok ? res.items : []));
@@ -172,11 +174,11 @@ export function PurchasesManager({
                 key={p.id}
                 onClick={() => openDetail(p)}
                 role="button"
-                className="cursor-pointer p-4 transition-colors hover:bg-[#fafbfc]"
+                className={`cursor-pointer p-4 transition-colors hover:bg-[#fafbfc] ${p.voidedAt ? "opacity-60" : ""}`}
               >
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <p className="text-sm font-semibold text-[var(--color-ink)]">
+                    <p className={`text-sm font-semibold text-[var(--color-ink)] ${p.voidedAt ? "line-through" : ""}`}>
                       {p.supplierName || "No supplier"}
                     </p>
                     <p className="text-[12px] text-[var(--color-ink-faint)]">
@@ -184,7 +186,7 @@ export function PurchasesManager({
                       {p.reference ? ` · #${p.reference}` : ""}
                     </p>
                   </div>
-                  <StatusBadge remaining={p.remaining} />
+                  <StatusBadge remaining={p.remaining} voided={Boolean(p.voidedAt)} />
                 </div>
                 <div className="mt-3 grid grid-cols-3 gap-2 text-center">
                   <Stat label="Total" value={pkr(p.total)} />
@@ -215,18 +217,18 @@ export function PurchasesManager({
                   <tr
                     key={p.id}
                     onClick={() => openDetail(p)}
-                    className="cursor-pointer border-b border-[var(--color-line)] last:border-0 hover:bg-[#fafbfc]"
+                    className={`cursor-pointer border-b border-[var(--color-line)] last:border-0 hover:bg-[#fafbfc] ${p.voidedAt ? "opacity-60" : ""}`}
                   >
                     <td className="px-5 py-3 text-[var(--color-ink-soft)]">{fmtDate(p.createdAt)}</td>
-                    <td className="px-5 py-3 font-medium text-[var(--color-ink)]">{p.supplierName || "—"}</td>
+                    <td className={`px-5 py-3 font-medium text-[var(--color-ink)] ${p.voidedAt ? "line-through" : ""}`}>{p.supplierName || "—"}</td>
                     <td className="px-5 py-3 text-[var(--color-ink-faint)]">{p.reference || "—"}</td>
                     <td className="px-5 py-3 text-center text-[var(--color-ink-soft)]">{num(p.itemCount)}</td>
                     <td className="px-5 py-3 text-right text-[var(--color-ink)]">{pkr(p.total)}</td>
                     <td className="px-5 py-3 text-right text-[var(--color-ink-soft)]">{pkr(p.amountPaid)}</td>
-                    <td className={`px-5 py-3 text-right ${p.remaining > 0 ? "text-[var(--color-danger)]" : "text-[var(--color-ink-soft)]"}`}>
+                    <td className={`px-5 py-3 text-right ${p.remaining > 0 && !p.voidedAt ? "text-[var(--color-danger)]" : "text-[var(--color-ink-soft)]"}`}>
                       {pkr(p.remaining)}
                     </td>
-                    <td className="px-5 py-3 text-center"><StatusBadge remaining={p.remaining} /></td>
+                    <td className="px-5 py-3 text-center"><StatusBadge remaining={p.remaining} voided={Boolean(p.voidedAt)} /></td>
                   </tr>
                 ))}
               </tbody>
@@ -371,9 +373,43 @@ export function PurchasesManager({
         onClose={() => setDetail(null)}
         title={detail ? `${detail.supplierName || "Purchase"} · ${fmtDate(detail.createdAt)}` : "Purchase"}
         className="max-w-lg"
+        footer={
+          detail && !detail.voidedAt ? (
+            <>
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  if (!confirm("Void this purchase? Stock will be removed and any supplier payable reversed.")) return;
+                  setError(null);
+                  start(async () => {
+                    const res = await voidPurchase(detail.id);
+                    if (!res.ok) { setError(res.error ?? "Failed"); return; }
+                    setDetail(null);
+                    router.refresh();
+                  });
+                }}
+                disabled={pending}
+                className="mr-auto text-[var(--color-danger)]"
+              >
+                <Trash2 className="size-4" /> Void purchase
+              </Button>
+              <Button variant="secondary" onClick={() => setDetail(null)} disabled={pending}>Close</Button>
+            </>
+          ) : undefined
+        }
       >
         {detail && (
           <div className="space-y-4">
+            {detail.voidedAt && (
+              <div className="rounded-lg border border-[var(--color-line)] bg-[#f3f4f6] px-3 py-2 text-[13px] font-medium text-[var(--color-ink-soft)]">
+                This purchase was voided on {fmtDate(detail.voidedAt)} — stock and payables were reversed.
+              </div>
+            )}
+            {error && (
+              <div className="rounded-lg border border-[var(--color-danger)] bg-[var(--color-danger-soft)] px-3 py-2 text-[13px] text-[var(--color-danger)]">
+                {error}
+              </div>
+            )}
             <div className="flex flex-wrap gap-x-6 gap-y-1 text-[13px]">
               <span className="text-[var(--color-ink-soft)]">
                 Supplier: <span className="font-medium text-[var(--color-ink)]">{detail.supplierName || "—"}</span>
@@ -443,7 +479,14 @@ function Row({ label, value, strong, danger }: { label: string; value: string; s
   );
 }
 
-function StatusBadge({ remaining }: { remaining: number }) {
+function StatusBadge({ remaining, voided }: { remaining: number; voided?: boolean }) {
+  if (voided) {
+    return (
+      <span className="inline-flex rounded-full bg-[#eceef1] px-2 py-0.5 text-[11px] font-medium text-[var(--color-ink-faint)]">
+        Voided
+      </span>
+    );
+  }
   const owing = remaining > 0;
   return (
     <span

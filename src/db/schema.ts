@@ -130,6 +130,7 @@ export const invoices = pgTable("invoices", {
   // Client-generated id for idempotency: a double-tap / retry with the same
   // ref returns the first invoice instead of creating a duplicate sale.
   clientRef: text("client_ref"),
+  voidedAt: timestamp("voided_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
@@ -195,6 +196,7 @@ export const purchases = pgTable("purchases", {
   amountPaid: doublePrecision("amount_paid").notNull().default(0),
   remaining: doublePrecision("remaining").notNull().default(0),
   note: text("note"),
+  voidedAt: timestamp("voided_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index("purchases_shop_idx").on(t.shopId, t.createdAt)]);
 
