@@ -31,7 +31,7 @@ export function normalizeRole(r: string | null | undefined): Role {
 
 // Routes each staff role may open. Managers get everything (null = all).
 const STAFF_ROUTES: Record<Exclude<Role, "manager">, string[]> = {
-  cashier: ["/dashboard", "/pos", "/incomes", "/vehicles", "/reminders", "/products"],
+  cashier: ["/dashboard", "/pos", "/incomes", "/invoices", "/vehicles", "/reminders", "/products"],
   mechanic: ["/dashboard", "/pos", "/vehicles", "/reminders"],
 };
 
