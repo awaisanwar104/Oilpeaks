@@ -176,10 +176,47 @@ export const suppliers = pgTable("suppliers", {
   name: text("name").notNull(),
   mobile: text("mobile"),
   note: text("note"),
+  // What the shop currently owes this supplier (udhaar). Increases when a
+  // purchase is booked unpaid; decreases when the shop pays the supplier.
+  payableBalance: doublePrecision("payable_balance").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
 }, (t) => [index("suppliers_shop_idx").on(t.shopId)]);
+
+// A stock-in: goods received from a supplier. Increases product stock and,
+// when not fully paid, the supplier's payable balance.
+export const purchases = pgTable("purchases", {
+  id: text("id").primaryKey(),
+  shopId: text("shop_id").notNull().references(() => shops.id),
+  supplierId: text("supplier_id").references(() => suppliers.id),
+  reference: text("reference"), // supplier's bill/invoice number
+  total: doublePrecision("total").notNull().default(0),
+  amountPaid: doublePrecision("amount_paid").notNull().default(0),
+  remaining: doublePrecision("remaining").notNull().default(0),
+  note: text("note"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("purchases_shop_idx").on(t.shopId, t.createdAt)]);
+
+export const purchaseItems = pgTable("purchase_items", {
+  id: text("id").primaryKey(),
+  purchaseId: text("purchase_id").notNull().references(() => purchases.id),
+  productId: text("product_id").references(() => products.id),
+  name: text("name").notNull(),
+  qty: integer("qty").notNull(),
+  cost: doublePrecision("cost").notNull(),
+  lineTotal: doublePrecision("line_total").notNull(),
+}, (t) => [index("purchase_items_purchase_idx").on(t.purchaseId)]);
+
+// A payment the shop made to a supplier, clearing part of the payable.
+export const supplierPayments = pgTable("supplier_payments", {
+  id: text("id").primaryKey(),
+  shopId: text("shop_id").notNull().references(() => shops.id),
+  supplierId: text("supplier_id").notNull().references(() => suppliers.id),
+  amount: doublePrecision("amount").notNull(),
+  note: text("note"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("supplier_payments_shop_idx").on(t.shopId, t.supplierId)]);
 
 // A car currently occupying a service bay (live tracker on the dashboard).
 export const baySessions = pgTable("bay_sessions", {
@@ -237,3 +274,6 @@ export type InvoiceItem = typeof invoiceItems.$inferSelect;
 export type Expense = typeof expenses.$inferSelect;
 export type AuthAttempt = typeof authAttempts.$inferSelect;
 export type EmailOtp = typeof emailOtps.$inferSelect;
+export type Purchase = typeof purchases.$inferSelect;
+export type PurchaseItem = typeof purchaseItems.$inferSelect;
+export type SupplierPayment = typeof supplierPayments.$inferSelect;

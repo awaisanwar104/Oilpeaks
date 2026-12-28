@@ -14,6 +14,8 @@ import {
   expenses,
   suppliers,
   baySessions,
+  purchases,
+  purchaseItems,
 } from "./schema";
 import { requireShopId } from "@/lib/auth";
 
@@ -425,4 +427,27 @@ export async function getSuppliers() {
     .from(suppliers)
     .where(eq(suppliers.shopId, SHOP_ID))
     .orderBy(asc(suppliers.name));
+}
+
+// Recent stock-in purchases, newest first, with supplier name and item count.
+export async function getPurchases(limit = 100) {
+  const SHOP_ID = await requireShopId();
+  return db
+    .select({
+      id: purchases.id,
+      reference: purchases.reference,
+      total: purchases.total,
+      amountPaid: purchases.amountPaid,
+      remaining: purchases.remaining,
+      note: purchases.note,
+      createdAt: purchases.createdAt,
+      supplierId: purchases.supplierId,
+      supplierName: suppliers.name,
+      itemCount: sql<number>`(select count(*) from ${purchaseItems} where ${purchaseItems.purchaseId} = ${purchases.id})`,
+    })
+    .from(purchases)
+    .leftJoin(suppliers, eq(purchases.supplierId, suppliers.id))
+    .where(eq(purchases.shopId, SHOP_ID))
+    .orderBy(desc(purchases.createdAt))
+    .limit(limit);
 }

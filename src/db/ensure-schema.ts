@@ -87,6 +87,39 @@ const STATEMENTS: string[] = [
      "created_at" timestamptz DEFAULT now() NOT NULL
    )`,
   `CREATE INDEX IF NOT EXISTS "email_otps_lookup_idx" ON "email_otps" ("email", "purpose")`,
+  // Purchases (stock-in) + supplier payables.
+  `ALTER TABLE "suppliers" ADD COLUMN IF NOT EXISTS "payable_balance" double precision NOT NULL DEFAULT 0`,
+  `CREATE TABLE IF NOT EXISTS "purchases" (
+     "id" text PRIMARY KEY NOT NULL,
+     "shop_id" text NOT NULL,
+     "supplier_id" text,
+     "reference" text,
+     "total" double precision NOT NULL DEFAULT 0,
+     "amount_paid" double precision NOT NULL DEFAULT 0,
+     "remaining" double precision NOT NULL DEFAULT 0,
+     "note" text,
+     "created_at" timestamptz DEFAULT now() NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS "purchases_shop_idx" ON "purchases" ("shop_id", "created_at")`,
+  `CREATE TABLE IF NOT EXISTS "purchase_items" (
+     "id" text PRIMARY KEY NOT NULL,
+     "purchase_id" text NOT NULL,
+     "product_id" text,
+     "name" text NOT NULL,
+     "qty" integer NOT NULL,
+     "cost" double precision NOT NULL,
+     "line_total" double precision NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS "purchase_items_purchase_idx" ON "purchase_items" ("purchase_id")`,
+  `CREATE TABLE IF NOT EXISTS "supplier_payments" (
+     "id" text PRIMARY KEY NOT NULL,
+     "shop_id" text NOT NULL,
+     "supplier_id" text NOT NULL,
+     "amount" double precision NOT NULL,
+     "note" text,
+     "created_at" timestamptz DEFAULT now() NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS "supplier_payments_shop_idx" ON "supplier_payments" ("shop_id", "supplier_id")`,
   // Backfill categories from each product's legacy "kind".
   `INSERT INTO "categories" ("id", "shop_id", "name", "is_service", "sort_order")
    SELECT DISTINCT 'cat_' || md5(p.shop_id || '|' || p.kind), p.shop_id,
@@ -132,6 +165,9 @@ async function run(): Promise<void> {
     await db.execute(sql`select 1 from "auth_attempts" limit 0`);
     await db.execute(sql`select "email_verified" from "users" limit 0`);
     await db.execute(sql`select 1 from "email_otps" limit 0`);
+    await db.execute(sql`select "payable_balance" from "suppliers" limit 0`);
+    await db.execute(sql`select 1 from "purchases" limit 0`);
+    await db.execute(sql`select 1 from "supplier_payments" limit 0`);
     schemaCurrent = true;
   } catch {
     // Column missing (or table empty of these columns) -> apply the upgrade.

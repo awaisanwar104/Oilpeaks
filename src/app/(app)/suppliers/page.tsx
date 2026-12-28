@@ -14,6 +14,7 @@ export default async function SuppliersPage() {
         name: s.name,
         mobile: s.mobile,
         note: s.note,
+        payableBalance: Number(s.payableBalance ?? 0),
       }))}
     />
   );

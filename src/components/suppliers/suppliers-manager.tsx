@@ -2,18 +2,20 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Truck, Plus, Pencil, Trash2, MessageCircle, Search, Phone } from "lucide-react";
+import { Truck, Plus, Pencil, Trash2, MessageCircle, Search, Phone, Wallet } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { Field, Input } from "@/components/ui/field";
-import { createSupplier, updateSupplier, deleteSupplier } from "@/app/(app)/suppliers/actions";
+import { pkr } from "@/lib/utils";
+import { createSupplier, updateSupplier, deleteSupplier, paySupplier } from "@/app/(app)/suppliers/actions";
 
 export type SupplierRow = {
   id: string;
   name: string;
   mobile: string | null;
   note: string | null;
+  payableBalance: number;
 };
 
 function waNumber(raw: string): string {
@@ -31,6 +33,12 @@ export function SuppliersManager({ suppliers }: { suppliers: SupplierRow[] }) {
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<SupplierRow | null>(null);
   const [adding, setAdding] = useState(false);
+  const [paying, setPaying] = useState<SupplierRow | null>(null);
+
+  const totalPayable = useMemo(
+    () => suppliers.reduce((s, x) => s + (x.payableBalance > 0 ? x.payableBalance : 0), 0),
+    [suppliers],
+  );
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -56,6 +64,19 @@ export function SuppliersManager({ suppliers }: { suppliers: SupplierRow[] }) {
 
   return (
     <div className="space-y-5">
+      {totalPayable > 0 && (
+        <Card className="flex items-center justify-between gap-3 px-5 py-3.5">
+          <div className="flex items-center gap-2.5">
+            <span className="grid size-9 place-items-center rounded-xl bg-[var(--color-warning-soft)] text-[var(--color-warning)]">
+              <Wallet className="size-4.5" />
+            </span>
+            <div>
+              <p className="text-[12px] text-[var(--color-ink-soft)]">Total you owe suppliers</p>
+              <p className="text-lg font-semibold tracking-tight text-[var(--color-ink)]">{pkr(totalPayable)}</p>
+            </div>
+          </div>
+        </Card>
+      )}
       <Card>
         <div className="flex flex-col gap-3 px-5 pt-4 pb-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -113,6 +134,11 @@ export function SuppliersManager({ suppliers }: { suppliers: SupplierRow[] }) {
                       <Phone className="size-3.5" /> {s.mobile || "No number"}
                     </div>
                     {s.note && <div className="mt-0.5 text-xs text-[var(--color-ink-faint)]">{s.note}</div>}
+                    {s.payableBalance > 0 && (
+                      <div className="mt-1 inline-flex items-center gap-1 rounded-full bg-[var(--color-warning-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--color-warning)]">
+                        <Wallet className="size-3" /> You owe {pkr(s.payableBalance)}
+                      </div>
+                    )}
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
                     <button
@@ -130,13 +156,23 @@ export function SuppliersManager({ suppliers }: { suppliers: SupplierRow[] }) {
                     </button>
                   </div>
                 </div>
-                <button
-                  onClick={() => message(s)}
-                  disabled={!s.mobile}
-                  className="mt-2.5 inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-[var(--color-brand-600)] py-2 text-xs font-semibold text-white hover:bg-[var(--color-brand-700)] disabled:opacity-40"
-                >
-                  <MessageCircle className="size-3.5" /> Message on WhatsApp
-                </button>
+                <div className="mt-2.5 flex gap-2">
+                  <button
+                    onClick={() => message(s)}
+                    disabled={!s.mobile}
+                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-[var(--color-brand-600)] py-2 text-xs font-semibold text-white hover:bg-[var(--color-brand-700)] disabled:opacity-40"
+                  >
+                    <MessageCircle className="size-3.5" /> Message
+                  </button>
+                  {s.payableBalance > 0 && (
+                    <button
+                      onClick={() => setPaying(s)}
+                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-surface)] py-2 text-xs font-semibold text-[var(--color-ink)] hover:bg-[#fafbfc]"
+                    >
+                      <Wallet className="size-3.5" /> Pay
+                    </button>
+                  )}
+                </div>
               </div>
             ))}
           </div>
@@ -149,13 +185,14 @@ export function SuppliersManager({ suppliers }: { suppliers: SupplierRow[] }) {
                   <th className="px-5 py-2.5 font-medium">Supplier</th>
                   <th className="px-3 py-2.5 font-medium">WhatsApp / Phone</th>
                   <th className="px-3 py-2.5 font-medium">Note</th>
+                  <th className="px-3 py-2.5 text-right font-medium">You owe</th>
                   <th className="px-5 py-2.5 text-right font-medium">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {filtered.length === 0 && (
                   <tr>
-                    <td colSpan={4} className="px-5 py-10 text-center text-sm text-[var(--color-ink-soft)]">
+                    <td colSpan={5} className="px-5 py-10 text-center text-sm text-[var(--color-ink-soft)]">
                       No supplier matches “{query}”.
                     </td>
                   </tr>
@@ -173,8 +210,24 @@ export function SuppliersManager({ suppliers }: { suppliers: SupplierRow[] }) {
                       )}
                     </td>
                     <td className="px-3 py-3 text-[13px] text-[var(--color-ink-faint)]">{s.note || "—"}</td>
+                    <td className="px-3 py-3 text-right text-[13px] tnum">
+                      {s.payableBalance > 0 ? (
+                        <span className="font-semibold text-[var(--color-warning)]">{pkr(s.payableBalance)}</span>
+                      ) : (
+                        <span className="text-[var(--color-ink-faint)]">—</span>
+                      )}
+                    </td>
                     <td className="px-5 py-3">
                       <div className="flex items-center justify-end gap-1">
+                        {s.payableBalance > 0 && (
+                          <button
+                            onClick={() => setPaying(s)}
+                            title="Record a payment"
+                            className="inline-flex items-center gap-1 rounded-lg border border-[var(--color-line-strong)] px-2.5 py-1.5 text-xs font-medium text-[var(--color-ink)] hover:bg-[#fafbfc]"
+                          >
+                            <Wallet className="size-3.5" /> Pay
+                          </button>
+                        )}
                         <button
                           onClick={() => message(s)}
                           disabled={!s.mobile}
@@ -223,7 +276,93 @@ export function SuppliersManager({ suppliers }: { suppliers: SupplierRow[] }) {
           }}
         />
       )}
+
+      {paying && (
+        <PayModal
+          supplier={paying}
+          onClose={() => setPaying(null)}
+          onDone={() => {
+            setPaying(null);
+            router.refresh();
+          }}
+        />
+      )}
     </div>
+  );
+}
+
+function PayModal({
+  supplier,
+  onClose,
+  onDone,
+}: {
+  supplier: SupplierRow;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [amount, setAmount] = useState(String(supplier.payableBalance));
+  const [note, setNote] = useState("");
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    const amt = Number(amount) || 0;
+    if (amt <= 0) {
+      setError("Enter an amount greater than 0.");
+      return;
+    }
+    setSaving(true);
+    const res = await paySupplier({ supplierId: supplier.id, amount: amt, note: note || null });
+    if (!res.ok) {
+      setError(res.error || "Failed");
+      setSaving(false);
+      return;
+    }
+    onDone();
+  }
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={`Pay ${supplier.name}`}
+      footer={
+        <>
+          <Button variant="secondary" size="sm" onClick={onClose} disabled={saving}>
+            Cancel
+          </Button>
+          <Button size="sm" type="submit" form="pay-form" disabled={saving}>
+            {saving ? "Saving…" : "Record payment"}
+          </Button>
+        </>
+      }
+    >
+      <form id="pay-form" onSubmit={submit} className="flex flex-col gap-4">
+        {error && (
+          <div className="rounded-lg border border-[var(--color-danger)] bg-[var(--color-danger-soft)] px-3 py-2 text-[13px] text-[var(--color-danger)]">
+            {error}
+          </div>
+        )}
+        <div className="rounded-xl bg-[var(--color-warning-soft)] px-3 py-2.5 text-[13px] text-[var(--color-warning)]">
+          Outstanding to {supplier.name}: <span className="font-semibold">{pkr(supplier.payableBalance)}</span>
+        </div>
+        <Field label="Amount paid" hint="Capped at what you owe this supplier">
+          <Input
+            type="number"
+            min={0}
+            inputMode="decimal"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            autoFocus
+          />
+        </Field>
+        <Field label="Note">
+          <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Optional (e.g. cash / bank)" />
+        </Field>
+      </form>
+    </Modal>
   );
 }
 
