@@ -149,3 +149,14 @@ CREATE INDEX IF NOT EXISTS "supplier_payments_shop_idx" ON "supplier_payments" (
 -- excluded from all income totals. Safe to run repeatedly.
 ALTER TABLE "invoices"  ADD COLUMN IF NOT EXISTS "voided_at" timestamptz;
 ALTER TABLE "purchases" ADD COLUMN IF NOT EXISTS "voided_at" timestamptz;
+
+-- ── Khata repayment ledger ───────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS "khata_payments" (
+  "id" text PRIMARY KEY NOT NULL,
+  "shop_id" text NOT NULL,
+  "customer_id" text NOT NULL,
+  "amount" double precision NOT NULL,
+  "note" text,
+  "created_at" timestamptz DEFAULT now() NOT NULL
+);
+CREATE INDEX IF NOT EXISTS "khata_payments_shop_idx" ON "khata_payments" ("shop_id", "customer_id");

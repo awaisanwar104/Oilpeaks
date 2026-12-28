@@ -4,7 +4,7 @@ import { randomUUID } from "crypto";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
-import { customers, vehicles, invoices } from "@/db/schema";
+import { customers, vehicles, invoices, khataPayments } from "@/db/schema";
 import { requireShopId } from "@/lib/auth";
 
 export type ActionResult = { ok: boolean; error?: string };
@@ -282,12 +282,52 @@ export async function recordKhataPayment(
     const SHOP_ID = await requireShopId();
     const amt = Number(amount) || 0;
     if (amt <= 0) return { ok: false, error: "Enter an amount greater than 0" };
+    // Verify the customer is this shop's before logging/decrementing.
+    if (!(await ownsCustomer(customerId, SHOP_ID))) return { ok: false, error: "Customer not found" };
+
     await db
       .update(customers)
       .set({ khataBalance: sql`GREATEST(0, ${customers.khataBalance} - ${amt})` })
       .where(and(eq(customers.id, customerId), eq(customers.shopId, SHOP_ID)));
+
+    // Record the repayment in the ledger (so it shows in the customer's history).
+    await db.insert(khataPayments).values({
+      id: randomUUID(),
+      shopId: SHOP_ID,
+      customerId,
+      amount: amt,
+    });
+
     revalidate();
     return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Failed" };
+  }
+}
+
+export type KhataPaymentRow = { id: string; amount: number; createdAt: string };
+export type KhataPaymentsResult =
+  | { ok: true; payments: KhataPaymentRow[] }
+  | { ok: false; error: string };
+
+// A customer's khata repayments (newest first), scoped to this shop.
+export async function getCustomerPayments(customerId: string): Promise<KhataPaymentsResult> {
+  try {
+    const SHOP_ID = await requireShopId();
+    const rows = await db
+      .select({ id: khataPayments.id, amount: khataPayments.amount, createdAt: khataPayments.createdAt })
+      .from(khataPayments)
+      .where(and(eq(khataPayments.customerId, customerId), eq(khataPayments.shopId, SHOP_ID)))
+      .orderBy(desc(khataPayments.createdAt))
+      .limit(100);
+    return {
+      ok: true,
+      payments: rows.map((r) => ({
+        id: r.id,
+        amount: Number(r.amount),
+        createdAt: (r.createdAt as Date).toISOString(),
+      })),
+    };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Failed" };
   }

@@ -4,10 +4,81 @@ import { randomUUID } from "crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
-import { suppliers, supplierPayments } from "@/db/schema";
+import { desc } from "drizzle-orm";
+import { suppliers, supplierPayments, purchases } from "@/db/schema";
 import { requireShopId } from "@/lib/auth";
 
 export type ActionResult = { ok: boolean; error?: string };
+
+export type LedgerEntry =
+  | { kind: "purchase"; id: string; createdAt: string; amount: number; remaining: number; reference: string | null; voided: boolean }
+  | { kind: "payment"; id: string; createdAt: string; amount: number; note: string | null };
+export type SupplierLedgerResult =
+  | { ok: true; entries: LedgerEntry[] }
+  | { ok: false; error: string };
+
+// A supplier's full ledger — purchases (bills) and payments, newest first,
+// scoped to this shop.
+export async function getSupplierLedger(supplierId: string): Promise<SupplierLedgerResult> {
+  try {
+    const SHOP_ID = await requireShopId();
+    const [s] = await db
+      .select({ id: suppliers.id })
+      .from(suppliers)
+      .where(and(eq(suppliers.id, supplierId), eq(suppliers.shopId, SHOP_ID)));
+    if (!s) return { ok: false, error: "Supplier not found" };
+
+    const [bills, pays] = await Promise.all([
+      db
+        .select({
+          id: purchases.id,
+          createdAt: purchases.createdAt,
+          total: purchases.total,
+          remaining: purchases.remaining,
+          reference: purchases.reference,
+          voidedAt: purchases.voidedAt,
+        })
+        .from(purchases)
+        .where(and(eq(purchases.supplierId, supplierId), eq(purchases.shopId, SHOP_ID)))
+        .orderBy(desc(purchases.createdAt))
+        .limit(100),
+      db
+        .select({
+          id: supplierPayments.id,
+          createdAt: supplierPayments.createdAt,
+          amount: supplierPayments.amount,
+          note: supplierPayments.note,
+        })
+        .from(supplierPayments)
+        .where(and(eq(supplierPayments.supplierId, supplierId), eq(supplierPayments.shopId, SHOP_ID)))
+        .orderBy(desc(supplierPayments.createdAt))
+        .limit(100),
+    ]);
+
+    const entries: LedgerEntry[] = [
+      ...bills.map((b): LedgerEntry => ({
+        kind: "purchase",
+        id: b.id,
+        createdAt: (b.createdAt as Date).toISOString(),
+        amount: Number(b.total),
+        remaining: Number(b.remaining),
+        reference: b.reference,
+        voided: Boolean(b.voidedAt),
+      })),
+      ...pays.map((p): LedgerEntry => ({
+        kind: "payment",
+        id: p.id,
+        createdAt: (p.createdAt as Date).toISOString(),
+        amount: Number(p.amount),
+        note: p.note,
+      })),
+    ].sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+
+    return { ok: true, entries };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Failed" };
+  }
+}
 export type SupplierResult =
   | { ok: true; supplier: { id: string; name: string; mobile: string | null } }
   | { ok: false; error: string };

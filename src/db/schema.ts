@@ -220,6 +220,16 @@ export const supplierPayments = pgTable("supplier_payments", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index("supplier_payments_shop_idx").on(t.shopId, t.supplierId)]);
 
+// A khata repayment from a customer (ledger of what they've paid down, when).
+export const khataPayments = pgTable("khata_payments", {
+  id: text("id").primaryKey(),
+  shopId: text("shop_id").notNull().references(() => shops.id),
+  customerId: text("customer_id").notNull().references(() => customers.id),
+  amount: doublePrecision("amount").notNull(),
+  note: text("note"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("khata_payments_shop_idx").on(t.shopId, t.customerId)]);
+
 // A car currently occupying a service bay (live tracker on the dashboard).
 export const baySessions = pgTable("bay_sessions", {
   id: text("id").primaryKey(),
@@ -279,3 +289,4 @@ export type EmailOtp = typeof emailOtps.$inferSelect;
 export type Purchase = typeof purchases.$inferSelect;
 export type PurchaseItem = typeof purchaseItems.$inferSelect;
 export type SupplierPayment = typeof supplierPayments.$inferSelect;
+export type KhataPayment = typeof khataPayments.$inferSelect;
