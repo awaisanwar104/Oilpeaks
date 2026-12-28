@@ -17,6 +17,7 @@ import {
   purchases,
   purchaseItems,
   auditLog,
+  announcements,
 } from "./schema";
 import { requireShopId } from "@/lib/auth";
 
@@ -345,6 +346,21 @@ export async function getReportSummary(filters: InvoiceFilters = {}) {
     // Rough cash profit for the window: money actually collected minus expenses.
     net: sales.collected - expensesTotal,
   };
+}
+
+/** Active platform announcements shown to every shop, newest first. */
+export async function getActiveAnnouncements() {
+  return db
+    .select({
+      id: announcements.id,
+      title: announcements.title,
+      body: announcements.body,
+      level: announcements.level,
+    })
+    .from(announcements)
+    .where(eq(announcements.active, true))
+    .orderBy(desc(announcements.createdAt))
+    .limit(5);
 }
 
 /** Recent activity-log entries for this shop, newest first. */

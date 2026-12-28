@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { ShieldCheck } from "lucide-react";
 import { Sidebar } from "./sidebar";
 import { Topbar } from "./topbar";
+import { AnnouncementsBanner } from "./announcements-banner";
 import { NAV_ITEMS } from "@/lib/nav";
 import { canAccess, type Role } from "@/lib/roles";
 import { cn } from "@/lib/utils";
@@ -23,12 +24,16 @@ export function AppShell({
   role = "manager",
   isAdmin = false,
   subExpired = false,
+  graceLeft = 0,
+  announcements = [],
 }: {
   children: React.ReactNode;
   userName?: string;
   role?: Role;
   isAdmin?: boolean;
   subExpired?: boolean;
+  graceLeft?: number;
+  announcements?: { id: string; title: string; body: string; level: string }[];
 }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const pathname = usePathname();
@@ -70,9 +75,13 @@ export function AppShell({
       {/* Main column */}
       <div className="flex min-w-0 flex-1 flex-col">
         <Topbar title={title} userName={userName} onMenu={() => setMobileOpen(true)} />
+        {announcements.length > 0 && <AnnouncementsBanner items={announcements} />}
         {subExpired && (
           <div className="border-b border-[var(--color-warning)] bg-[var(--color-warning-soft)] px-4 py-2 text-center text-[13px] font-medium text-[var(--color-warning)] sm:px-6">
-            Your Oilpeaks subscription has expired. Please renew to keep using all features.
+            Your Oilpeaks subscription has expired.{" "}
+            {graceLeft > 0
+              ? `Please renew within ${graceLeft} day${graceLeft === 1 ? "" : "s"} to avoid interruption.`
+              : "Please renew to keep using all features."}
           </div>
         )}
         <main className="flex-1 overflow-y-auto">

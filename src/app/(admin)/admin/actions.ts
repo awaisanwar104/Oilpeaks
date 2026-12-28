@@ -4,7 +4,7 @@ import { randomUUID } from "crypto";
 import { eq, desc } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
-import { shops, users, shopPayments } from "@/db/schema";
+import { shops, users, shopPayments, announcements } from "@/db/schema";
 import { assertSuperAdmin, hashPassword } from "@/lib/auth";
 import { seedShopDefaults } from "@/db/seed-shop";
 
@@ -14,6 +14,7 @@ function revalidate() {
   revalidatePath("/admin");
   revalidatePath("/admin/shops");
   revalidatePath("/admin/payments");
+  revalidatePath("/admin/notifications");
 }
 
 /** Onboard a brand-new shop with its first manager login. */
@@ -194,6 +195,59 @@ export async function setShopSubscription(input: {
       .update(shops)
       .set({ plan: input.plan.trim() || "free", subStatus: input.subStatus, subUntil: until })
       .where(eq(shops.id, input.shopId));
+    revalidate();
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Failed" };
+  }
+}
+
+/* ---------------- broadcast announcements ---------------- */
+
+/** Post a new announcement shown to every shop (active immediately). */
+export async function createAnnouncement(input: {
+  title: string;
+  body: string;
+  level?: "info" | "warning" | "critical";
+}): Promise<AdminResult> {
+  try {
+    const admin = await assertSuperAdmin();
+    const title = input.title?.trim();
+    const body = input.body?.trim();
+    if (!title) return { ok: false, error: "Title is required" };
+    if (!body) return { ok: false, error: "Message is required" };
+    await db.insert(announcements).values({
+      id: randomUUID(),
+      title,
+      body,
+      level: input.level ?? "info",
+      active: true,
+      createdBy: admin.name,
+    });
+    revalidate();
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Failed" };
+  }
+}
+
+/** Show or hide an announcement to shops. */
+export async function setAnnouncementActive(id: string, active: boolean): Promise<AdminResult> {
+  try {
+    await assertSuperAdmin();
+    await db.update(announcements).set({ active }).where(eq(announcements.id, id));
+    revalidate();
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Failed" };
+  }
+}
+
+/** Delete an announcement permanently. */
+export async function deleteAnnouncement(id: string): Promise<AdminResult> {
+  try {
+    await assertSuperAdmin();
+    await db.delete(announcements).where(eq(announcements.id, id));
     revalidate();
     return { ok: true };
   } catch (e) {
