@@ -6,6 +6,7 @@ import {
   TrendingUp,
   Receipt,
   BarChart3,
+  FileSpreadsheet,
   Truck,
   ShoppingCart,
   BellRing,
@@ -30,5 +31,6 @@ export const NAV_ITEMS: NavItem[] = [
   { label: "Suppliers", href: "/suppliers", icon: Truck },
   { label: "Purchases", href: "/purchases", icon: ShoppingCart },
   { label: "Analytics", href: "/analytics", icon: BarChart3 },
+  { label: "Reports & Export", href: "/reports", icon: FileSpreadsheet },
   { label: "Settings", href: "/settings", icon: Settings },
 ];

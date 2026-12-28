@@ -301,6 +301,51 @@ export async function invoiceTotals(filters: InvoiceFilters = {}) {
   };
 }
 
+/** Headline numbers for the Reports page over an optional date range:
+ *  sales + collected + khata (from invoiceTotals), plus expenses and stock-in
+ *  (purchases) in the same window. Voided sales/purchases are excluded. */
+export async function getReportSummary(filters: InvoiceFilters = {}) {
+  const SHOP_ID = await requireShopId();
+  const fromD = filters.from ? new Date(`${filters.from}T00:00:00`) : null;
+  const toD = filters.to ? new Date(`${filters.to}T23:59:59.999`) : null;
+
+  const expConds = [eq(expenses.shopId, SHOP_ID)];
+  if (fromD) expConds.push(gte(expenses.createdAt, fromD));
+  if (toD) expConds.push(lte(expenses.createdAt, toD));
+
+  const purConds = [eq(purchases.shopId, SHOP_ID), isNull(purchases.voidedAt)];
+  if (fromD) purConds.push(gte(purchases.createdAt, fromD));
+  if (toD) purConds.push(lte(purchases.createdAt, toD));
+
+  const [sales, expRow, purRow] = await Promise.all([
+    invoiceTotals(filters),
+    db
+      .select({ total: sql<number>`coalesce(sum(${expenses.amount}),0)`, count: sql<number>`count(*)` })
+      .from(expenses)
+      .where(and(...expConds))
+      .then((r) => r[0]),
+    db
+      .select({ total: sql<number>`coalesce(sum(${purchases.total}),0)`, count: sql<number>`count(*)` })
+      .from(purchases)
+      .where(and(...purConds))
+      .then((r) => r[0]),
+  ]);
+
+  const expensesTotal = Number(expRow?.total ?? 0);
+  return {
+    sales: sales.total,
+    collected: sales.collected,
+    onKhata: sales.onKhata,
+    invoiceCount: sales.count,
+    expenses: expensesTotal,
+    expenseCount: Number(expRow?.count ?? 0),
+    purchases: Number(purRow?.total ?? 0),
+    purchaseCount: Number(purRow?.count ?? 0),
+    // Rough cash profit for the window: money actually collected minus expenses.
+    net: sales.collected - expensesTotal,
+  };
+}
+
 export async function getProducts() {
   const SHOP_ID = await requireShopId();
   return db
