@@ -1,6 +1,6 @@
 import { connection } from "next/server";
 import Link from "next/link";
-import { TrendingUp, Wallet, NotebookPen, Receipt, ChevronLeft, ChevronRight, Search } from "lucide-react";
+import { TrendingUp, Wallet, NotebookPen, Receipt, ChevronLeft, ChevronRight, Search, Eye } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Stat } from "@/components/ui/stat";
@@ -133,7 +133,12 @@ export default async function IncomesPage({
             {invoices.map((i) => {
               const paid = isInvoicePaid({ paymentType: i.paymentType, remaining: i.remaining, customerKhata: i.custKhata });
               return (
-                <div key={i.id} className="flex items-center justify-between gap-3 px-5 py-3">
+                <Link
+                  key={i.id}
+                  href={`/receipt/${i.id}`}
+                  target="_blank"
+                  className="flex items-center justify-between gap-3 px-5 py-3 transition-colors hover:bg-[#fafbfc]"
+                >
                   <div className="min-w-0">
                     <div className="text-[13px] font-semibold tnum text-[var(--color-ink)]">{i.number}</div>
                     <div className="truncate text-xs text-[var(--color-ink-soft)]">
@@ -144,10 +149,11 @@ export default async function IncomesPage({
                       {paid ? <Badge tone="positive">Paid</Badge> : <Badge tone="warning">Unpaid</Badge>}
                     </div>
                   </div>
-                  <div className="shrink-0 text-right text-[15px] font-semibold tnum text-[var(--color-ink)]">
-                    {pkr(i.total)}
+                  <div className="flex shrink-0 items-center gap-2">
+                    <span className="text-[15px] font-semibold tnum text-[var(--color-ink)]">{pkr(i.total)}</span>
+                    <Eye className="size-4 text-[var(--color-ink-faint)]" />
                   </div>
-                </div>
+                </Link>
               );
             })}
           </div>
@@ -162,7 +168,8 @@ export default async function IncomesPage({
                   <th className="px-3 py-2.5 font-medium">Date</th>
                   <th className="px-3 py-2.5 font-medium">Payment</th>
                   <th className="px-3 py-2.5 font-medium">Status</th>
-                  <th className="px-5 py-2.5 text-right font-medium">Total</th>
+                  <th className="px-3 py-2.5 text-right font-medium">Total</th>
+                  <th className="px-5 py-2.5 text-right font-medium"></th>
                 </tr>
               </thead>
               <tbody>
@@ -187,7 +194,16 @@ export default async function IncomesPage({
                           <Badge tone="warning">Unpaid</Badge>
                         )}
                       </td>
-                      <td className="px-5 py-3 text-right text-[13px] font-semibold tnum text-[var(--color-ink)]">{pkr(i.total)}</td>
+                      <td className="px-3 py-3 text-right text-[13px] font-semibold tnum text-[var(--color-ink)]">{pkr(i.total)}</td>
+                      <td className="px-5 py-3 text-right">
+                        <Link
+                          href={`/receipt/${i.id}`}
+                          target="_blank"
+                          className="inline-flex items-center gap-1 rounded-lg border border-[var(--color-line-strong)] px-2.5 py-1.5 text-xs font-medium text-[var(--color-ink)] hover:bg-[#fafbfc]"
+                        >
+                          <Eye className="size-3.5" /> View
+                        </Link>
+                      </td>
                     </tr>
                   );
                 })}

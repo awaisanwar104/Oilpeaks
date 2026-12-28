@@ -1,15 +1,21 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Plus, HandCoins, MessageCircle } from "lucide-react";
+import { Plus, HandCoins, History, Eye } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { Field, Input } from "@/components/ui/field";
 import { pkr } from "@/lib/utils";
-import { addCustomerVehicle, recordKhataPayment } from "@/app/(app)/vehicles/actions";
+import {
+  addCustomerVehicle,
+  recordKhataPayment,
+  getCustomerInvoices,
+  type CustomerInvoice,
+} from "@/app/(app)/vehicles/actions";
 
 export type KhataRow = {
   id: string;
@@ -35,6 +41,16 @@ export function VehiclesManager({ rows }: { rows: KhataRow[] }) {
   const [paying, setPaying] = React.useState<KhataRow | null>(null);
   const [pending, start] = React.useTransition();
   const [error, setError] = React.useState<string | null>(null);
+
+  // Purchase history for one customer.
+  const [history, setHistory] = React.useState<KhataRow | null>(null);
+  const [historyItems, setHistoryItems] = React.useState<CustomerInvoice[] | null>(null);
+
+  function openHistory(r: KhataRow) {
+    setHistory(r);
+    setHistoryItems(null);
+    getCustomerInvoices(r.id).then((res) => setHistoryItems(res.ok ? res.invoices : []));
+  }
 
   return (
     <Card>
@@ -84,8 +100,11 @@ export function VehiclesManager({ rows }: { rows: KhataRow[] }) {
                       <HandCoins className="size-3.5" /> Receive
                     </button>
                   )}
-                  <button className="inline-flex items-center gap-1 rounded-lg border border-[var(--color-line-strong)] px-3 py-1.5 text-xs font-medium text-[var(--color-ink-soft)] hover:bg-[#f1f3f6]">
-                    <MessageCircle className="size-3.5" /> Remind
+                  <button
+                    onClick={() => openHistory(r)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-[var(--color-line-strong)] px-3 py-1.5 text-xs font-medium text-[var(--color-ink-soft)] hover:bg-[#f1f3f6]"
+                  >
+                    <History className="size-3.5" /> History
                   </button>
                 </div>
               </div>
@@ -143,8 +162,11 @@ export function VehiclesManager({ rows }: { rows: KhataRow[] }) {
                         <HandCoins className="size-3.5" /> Receive
                       </button>
                     )}
-                    <button className="inline-flex items-center gap-1 rounded-lg border border-[var(--color-line-strong)] px-3 py-1.5 text-xs font-medium text-[var(--color-ink-soft)] hover:bg-[#f1f3f6] hover:text-[var(--color-ink)]">
-                      <MessageCircle className="size-3.5" /> Remind
+                    <button
+                      onClick={() => openHistory(r)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-[var(--color-line-strong)] px-3 py-1.5 text-xs font-medium text-[var(--color-ink-soft)] hover:bg-[#f1f3f6] hover:text-[var(--color-ink)]"
+                    >
+                      <History className="size-3.5" /> History
                     </button>
                   </div>
                 </td>
@@ -233,6 +255,52 @@ export function VehiclesManager({ rows }: { rows: KhataRow[] }) {
           })
         }
       />
+
+      {/* Customer purchase history */}
+      <Modal
+        open={Boolean(history)}
+        onClose={() => setHistory(null)}
+        title={history ? `${history.name} · history` : "History"}
+        className="max-w-lg"
+      >
+        {history && (
+          <div className="space-y-3">
+            {historyItems === null ? (
+              <p className="py-6 text-center text-[13px] text-[var(--color-ink-faint)]">Loading…</p>
+            ) : historyItems.length === 0 ? (
+              <p className="py-6 text-center text-[13px] text-[var(--color-ink-faint)]">
+                No invoices yet for this customer.
+              </p>
+            ) : (
+              <ul className="divide-y divide-[var(--color-line)]">
+                {historyItems.map((inv) => (
+                  <li key={inv.id} className="flex items-center justify-between gap-3 py-2.5">
+                    <div className="min-w-0">
+                      <div className="text-[13px] font-semibold tnum text-[var(--color-ink)]">{inv.number}</div>
+                      <div className="text-[12px] text-[var(--color-ink-faint)]">
+                        {new Date(inv.createdAt).toLocaleDateString("en-PK", { day: "2-digit", month: "short", year: "numeric" })}
+                        {" · "}
+                        {inv.paymentType === "khata" ? "Khata" : "Cash"}
+                        {inv.remaining > 0 ? ` · ${pkr(inv.remaining)} unpaid` : ""}
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span className="text-[13px] font-semibold tnum text-[var(--color-ink)]">{pkr(inv.total)}</span>
+                      <Link
+                        href={`/receipt/${inv.id}`}
+                        target="_blank"
+                        className="inline-flex items-center gap-1 rounded-lg border border-[var(--color-line-strong)] px-2 py-1 text-[11px] font-medium text-[var(--color-ink)] hover:bg-[#fafbfc]"
+                      >
+                        <Eye className="size-3" /> View
+                      </Link>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+      </Modal>
     </Card>
   );
 }

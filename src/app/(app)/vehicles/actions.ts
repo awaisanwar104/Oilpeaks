@@ -1,13 +1,58 @@
 "use server";
 
 import { randomUUID } from "crypto";
-import { and, eq, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
-import { customers, vehicles } from "@/db/schema";
+import { customers, vehicles, invoices } from "@/db/schema";
 import { requireShopId } from "@/lib/auth";
 
 export type ActionResult = { ok: boolean; error?: string };
+
+export type CustomerInvoice = {
+  id: string;
+  number: string;
+  createdAt: string; // ISO
+  total: number;
+  paymentType: string;
+  remaining: number;
+};
+export type CustomerHistoryResult =
+  | { ok: true; invoices: CustomerInvoice[] }
+  | { ok: false; error: string };
+
+// A customer's past invoices (newest first), scoped to this shop.
+export async function getCustomerInvoices(customerId: string): Promise<CustomerHistoryResult> {
+  try {
+    const SHOP_ID = await requireShopId();
+    const rows = await db
+      .select({
+        id: invoices.id,
+        number: invoices.number,
+        createdAt: invoices.createdAt,
+        total: invoices.total,
+        paymentType: invoices.paymentType,
+        remaining: invoices.remaining,
+      })
+      .from(invoices)
+      .where(and(eq(invoices.customerId, customerId), eq(invoices.shopId, SHOP_ID)))
+      .orderBy(desc(invoices.createdAt))
+      .limit(100);
+    return {
+      ok: true,
+      invoices: rows.map((r) => ({
+        id: r.id,
+        number: r.number,
+        createdAt: (r.createdAt as Date).toISOString(),
+        total: Number(r.total),
+        paymentType: r.paymentType,
+        remaining: Number(r.remaining),
+      })),
+    };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Failed" };
+  }
+}
 
 function revalidate() {
   revalidatePath("/vehicles");

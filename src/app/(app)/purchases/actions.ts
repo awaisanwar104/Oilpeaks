@@ -10,6 +10,50 @@ import { log } from "@/lib/logger";
 
 export type PurchaseResult = { ok: true; id: string } | { ok: false; error: string };
 
+export type PurchaseDetailItem = {
+  name: string;
+  qty: number;
+  cost: number;
+  lineTotal: number;
+};
+export type PurchaseDetailResult =
+  | { ok: true; items: PurchaseDetailItem[] }
+  | { ok: false; error: string };
+
+// Fetch a purchase's line items (what was bought), scoped to this shop.
+export async function getPurchaseDetail(purchaseId: string): Promise<PurchaseDetailResult> {
+  try {
+    const SHOP_ID = await requireShopId();
+    const [p] = await db
+      .select({ id: purchases.id })
+      .from(purchases)
+      .where(and(eq(purchases.id, purchaseId), eq(purchases.shopId, SHOP_ID)));
+    if (!p) return { ok: false, error: "Purchase not found" };
+
+    const rows = await db
+      .select({
+        name: purchaseItems.name,
+        qty: purchaseItems.qty,
+        cost: purchaseItems.cost,
+        lineTotal: purchaseItems.lineTotal,
+      })
+      .from(purchaseItems)
+      .where(eq(purchaseItems.purchaseId, purchaseId));
+
+    return {
+      ok: true,
+      items: rows.map((r) => ({
+        name: r.name,
+        qty: Number(r.qty),
+        cost: Number(r.cost),
+        lineTotal: Number(r.lineTotal),
+      })),
+    };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Failed" };
+  }
+}
+
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
 function revalidate() {

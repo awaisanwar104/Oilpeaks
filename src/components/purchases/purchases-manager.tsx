@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { pkr, num } from "@/lib/utils";
-import { createPurchase } from "@/app/(app)/purchases/actions";
+import { createPurchase, getPurchaseDetail, type PurchaseDetailItem } from "@/app/(app)/purchases/actions";
 
 export type ProductOpt = { id: string; name: string; cost: number };
 export type SupplierOpt = { id: string; name: string };
@@ -57,6 +57,16 @@ export function PurchasesManager({
   const [note, setNote] = useState("");
   const [amountPaid, setAmountPaid] = useState("");
   const [lines, setLines] = useState<Line[]>([newLine()]);
+
+  // Detail view: which purchase is open + its loaded line items.
+  const [detail, setDetail] = useState<PurchaseRow | null>(null);
+  const [detailItems, setDetailItems] = useState<PurchaseDetailItem[] | null>(null);
+
+  function openDetail(p: PurchaseRow) {
+    setDetail(p);
+    setDetailItems(null);
+    getPurchaseDetail(p.id).then((res) => setDetailItems(res.ok ? res.items : []));
+  }
 
   const total = useMemo(
     () =>
@@ -158,7 +168,12 @@ export function PurchasesManager({
           {/* Mobile cards */}
           <div className="space-y-3 sm:hidden">
             {purchases.map((p) => (
-              <Card key={p.id} className="p-4">
+              <Card
+                key={p.id}
+                onClick={() => openDetail(p)}
+                role="button"
+                className="cursor-pointer p-4 transition-colors hover:bg-[#fafbfc]"
+              >
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <p className="text-sm font-semibold text-[var(--color-ink)]">
@@ -197,7 +212,11 @@ export function PurchasesManager({
               </thead>
               <tbody>
                 {purchases.map((p) => (
-                  <tr key={p.id} className="border-b border-[var(--color-line)] last:border-0">
+                  <tr
+                    key={p.id}
+                    onClick={() => openDetail(p)}
+                    className="cursor-pointer border-b border-[var(--color-line)] last:border-0 hover:bg-[#fafbfc]"
+                  >
                     <td className="px-5 py-3 text-[var(--color-ink-soft)]">{fmtDate(p.createdAt)}</td>
                     <td className="px-5 py-3 font-medium text-[var(--color-ink)]">{p.supplierName || "—"}</td>
                     <td className="px-5 py-3 text-[var(--color-ink-faint)]">{p.reference || "—"}</td>
@@ -346,6 +365,80 @@ export function PurchasesManager({
           </Field>
         </div>
       </Modal>
+
+      <Modal
+        open={Boolean(detail)}
+        onClose={() => setDetail(null)}
+        title={detail ? `${detail.supplierName || "Purchase"} · ${fmtDate(detail.createdAt)}` : "Purchase"}
+        className="max-w-lg"
+      >
+        {detail && (
+          <div className="space-y-4">
+            <div className="flex flex-wrap gap-x-6 gap-y-1 text-[13px]">
+              <span className="text-[var(--color-ink-soft)]">
+                Supplier: <span className="font-medium text-[var(--color-ink)]">{detail.supplierName || "—"}</span>
+              </span>
+              {detail.reference && (
+                <span className="text-[var(--color-ink-soft)]">
+                  Ref: <span className="font-medium text-[var(--color-ink)]">#{detail.reference}</span>
+                </span>
+              )}
+            </div>
+
+            {detailItems === null ? (
+              <p className="py-6 text-center text-[13px] text-[var(--color-ink-faint)]">Loading items…</p>
+            ) : detailItems.length === 0 ? (
+              <p className="py-6 text-center text-[13px] text-[var(--color-ink-faint)]">No items recorded.</p>
+            ) : (
+              <div className="overflow-hidden rounded-xl border border-[var(--color-line)]">
+                <table className="w-full text-[13px]">
+                  <thead>
+                    <tr className="border-b border-[var(--color-line)] bg-[#f7f8fa] text-left text-[11px] uppercase tracking-wide text-[var(--color-ink-faint)]">
+                      <th className="px-3 py-2 font-medium">Item</th>
+                      <th className="px-3 py-2 text-center font-medium">Qty</th>
+                      <th className="px-3 py-2 text-right font-medium">Cost</th>
+                      <th className="px-3 py-2 text-right font-medium">Total</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {detailItems.map((it, idx) => (
+                      <tr key={idx} className="border-b border-[var(--color-line)] last:border-0">
+                        <td className="px-3 py-2 font-medium text-[var(--color-ink)]">{it.name}</td>
+                        <td className="px-3 py-2 text-center text-[var(--color-ink-soft)]">{num(it.qty)}</td>
+                        <td className="px-3 py-2 text-right text-[var(--color-ink-soft)]">{pkr(it.cost)}</td>
+                        <td className="px-3 py-2 text-right font-medium text-[var(--color-ink)]">{pkr(it.lineTotal)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            <div className="space-y-1 border-t border-[var(--color-line)] pt-3 text-[13px]">
+              <Row label="Total" value={pkr(detail.total)} strong />
+              <Row label="Paid" value={pkr(detail.amountPaid)} />
+              <Row label="Owing" value={pkr(detail.remaining)} danger={detail.remaining > 0} />
+            </div>
+
+            {detail.note && (
+              <p className="rounded-lg bg-[#f7f8fa] px-3 py-2 text-[12px] text-[var(--color-ink-soft)]">{detail.note}</p>
+            )}
+          </div>
+        )}
+      </Modal>
+    </div>
+  );
+}
+
+function Row({ label, value, strong, danger }: { label: string; value: string; strong?: boolean; danger?: boolean }) {
+  return (
+    <div className="flex items-center justify-between">
+      <span className="text-[var(--color-ink-soft)]">{label}</span>
+      <span
+        className={`tnum ${danger ? "text-[var(--color-danger)]" : "text-[var(--color-ink)]"} ${strong ? "font-semibold" : ""}`}
+      >
+        {value}
+      </span>
     </div>
   );
 }
