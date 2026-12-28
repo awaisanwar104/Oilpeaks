@@ -1,10 +1,10 @@
 import { connection } from "next/server";
 import Link from "next/link";
-import { Store, CheckCircle2, Ban, Users, ArrowRight } from "lucide-react";
+import { Store, CheckCircle2, Ban, Users, ArrowRight, Wallet, CalendarClock } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Stat } from "@/components/ui/stat";
 import { getAdminOverview } from "@/db/admin-queries";
-import { num } from "@/lib/utils";
+import { num, pkr } from "@/lib/utils";
 
 export const instant = false;
 
@@ -26,6 +26,11 @@ export default async function AdminOverviewPage() {
         <Stat icon={CheckCircle2} tone="positive" label="Active" value={num(o.active)} sub="Can use the app" />
         <Stat icon={Ban} tone="danger" label="Suspended" value={num(o.suspended)} sub="Locked out" />
         <Stat icon={Users} label="Total users" value={num(o.totalUsers)} sub="Across all shops" />
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <Stat icon={Wallet} tone="positive" label="Revenue this month" value={pkr(o.revenueMonth)} sub="Subscription payments" />
+        <Stat icon={CalendarClock} label="Revenue all time" value={pkr(o.revenueAll)} sub="All payments recorded" />
       </div>
 
       <Card className="px-5 py-4">

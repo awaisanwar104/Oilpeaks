@@ -1,10 +1,10 @@
 "use server";
 
 import { randomUUID } from "crypto";
-import { eq } from "drizzle-orm";
+import { eq, desc } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
-import { shops, users } from "@/db/schema";
+import { shops, users, shopPayments } from "@/db/schema";
 import { assertSuperAdmin, hashPassword } from "@/lib/auth";
 import { seedShopDefaults } from "@/db/seed-shop";
 
@@ -13,6 +13,7 @@ export type AdminResult = { ok: true } | { ok: false; error: string };
 function revalidate() {
   revalidatePath("/admin");
   revalidatePath("/admin/shops");
+  revalidatePath("/admin/payments");
 }
 
 /** Onboard a brand-new shop with its first manager login. */
@@ -71,6 +72,106 @@ export async function setShopStatus(shopId: string, status: "active" | "suspende
   try {
     await assertSuperAdmin();
     await db.update(shops).set({ status }).where(eq(shops.id, shopId));
+    revalidate();
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Failed" };
+  }
+}
+
+/** Record a subscription payment from a shop. If a new valid-through date is
+ *  given, it also marks the subscription active and extends it (the common
+ *  case: "they paid, mark them paid till <date>"). */
+export async function recordShopPayment(input: {
+  shopId: string;
+  amount: number;
+  method: string;
+  note?: string | null;
+  paidAt?: string | null; // YYYY-MM-DD, defaults to today
+  extendUntil?: string | null; // YYYY-MM-DD; also activates the subscription
+  plan?: string | null; // optional plan change on payment
+}): Promise<AdminResult> {
+  try {
+    const admin = await assertSuperAdmin();
+    const amount = Math.round((Number(input.amount) || 0) * 100) / 100;
+    if (amount <= 0) return { ok: false, error: "Enter an amount greater than 0" };
+
+    const paidAt = input.paidAt ? new Date(`${input.paidAt}T12:00:00`) : new Date();
+    if (Number.isNaN(paidAt.getTime())) return { ok: false, error: "Invalid payment date" };
+    const periodEnd = input.extendUntil ? new Date(`${input.extendUntil}T23:59:59.999`) : null;
+    if (input.extendUntil && Number.isNaN(periodEnd?.getTime())) return { ok: false, error: "Invalid period date" };
+
+    await db.insert(shopPayments).values({
+      id: randomUUID(),
+      shopId: input.shopId,
+      amount,
+      method: input.method?.trim() || "cash",
+      note: input.note?.trim() || null,
+      periodEnd,
+      paidAt,
+      recordedBy: admin.name,
+    });
+
+    // Paying advances the subscription: active, valid through the new date.
+    if (periodEnd) {
+      const set: { subStatus: "active"; subUntil: Date; plan?: string } = { subStatus: "active", subUntil: periodEnd };
+      if (input.plan?.trim()) set.plan = input.plan.trim();
+      await db.update(shops).set(set).where(eq(shops.id, input.shopId));
+    } else if (input.plan?.trim()) {
+      await db.update(shops).set({ plan: input.plan.trim() }).where(eq(shops.id, input.shopId));
+    }
+
+    revalidate();
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Failed" };
+  }
+}
+
+export type PaymentRow = {
+  id: string;
+  amount: number;
+  method: string;
+  note: string | null;
+  periodEnd: string | null;
+  paidAt: string;
+  recordedBy: string | null;
+};
+
+/** Load a shop's payment history (for the admin payments modal). */
+export async function fetchShopPayments(
+  shopId: string,
+): Promise<{ ok: true; payments: PaymentRow[]; total: number } | { ok: false; error: string }> {
+  try {
+    await assertSuperAdmin();
+    const rows = await db
+      .select()
+      .from(shopPayments)
+      .where(eq(shopPayments.shopId, shopId))
+      .orderBy(desc(shopPayments.paidAt));
+    return {
+      ok: true,
+      total: rows.reduce((s, r) => s + r.amount, 0),
+      payments: rows.map((r) => ({
+        id: r.id,
+        amount: r.amount,
+        method: r.method,
+        note: r.note,
+        periodEnd: r.periodEnd ? r.periodEnd.toISOString() : null,
+        paidAt: r.paidAt.toISOString(),
+        recordedBy: r.recordedBy,
+      })),
+    };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Failed" };
+  }
+}
+
+/** Remove a wrongly-entered payment (ledger correction). */
+export async function deleteShopPayment(paymentId: string): Promise<AdminResult> {
+  try {
+    await assertSuperAdmin();
+    await db.delete(shopPayments).where(eq(shopPayments.id, paymentId));
     revalidate();
     return { ok: true };
   } catch (e) {

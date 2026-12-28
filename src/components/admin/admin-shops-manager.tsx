@@ -2,13 +2,21 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Store, Plus, Ban, Play, CreditCard, Search } from "lucide-react";
+import { Plus, Ban, Play, CreditCard, Wallet, Search } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { Field, Input, Select } from "@/components/ui/field";
 import { Badge } from "@/components/ui/badge";
-import { onboardShop, setShopStatus, setShopSubscription } from "@/app/(admin)/admin/actions";
+import { pkr } from "@/lib/utils";
+import {
+  onboardShop,
+  setShopStatus,
+  setShopSubscription,
+  recordShopPayment,
+  fetchShopPayments,
+  type PaymentRow,
+} from "@/app/(admin)/admin/actions";
 
 export type AdminShop = {
   id: string;
@@ -17,6 +25,7 @@ export type AdminShop = {
   status: string;
   plan: string;
   subStatus: string;
+  subEffective: string;
   subUntil: string | null;
   users: number;
   sales: number;
@@ -38,6 +47,7 @@ export function AdminShopsManager({ shops }: { shops: AdminShop[] }) {
   const [pending, start] = React.useTransition();
   const [adding, setAdding] = React.useState(false);
   const [subFor, setSubFor] = React.useState<AdminShop | null>(null);
+  const [payFor, setPayFor] = React.useState<AdminShop | null>(null);
   const [q, setQ] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
 
@@ -111,7 +121,7 @@ export function AdminShopsManager({ shops }: { shops: AdminShop[] }) {
                 </tr>
               ) : (
                 filtered.map((s) => {
-                  const expired = s.subStatus === "expired";
+                  const expired = s.subEffective === "expired";
                   return (
                     <tr key={s.id} className="border-b border-[var(--color-line)] last:border-0 hover:bg-[#f7f8fa]">
                       <td className="px-4 py-2.5">
@@ -120,8 +130,8 @@ export function AdminShopsManager({ shops }: { shops: AdminShop[] }) {
                       </td>
                       <td className="px-3 py-2.5 text-[var(--color-ink-soft)]">{PLAN_LABEL[s.plan] ?? s.plan}</td>
                       <td className="px-3 py-2.5">
-                        <Badge tone={expired ? "danger" : s.subStatus === "active" ? "positive" : "warning"}>
-                          {SUB_LABEL[s.subStatus] ?? s.subStatus}
+                        <Badge tone={expired ? "danger" : s.subEffective === "active" ? "positive" : "warning"}>
+                          {SUB_LABEL[s.subEffective] ?? s.subEffective}
                         </Badge>
                         <span className="ml-2 text-xs text-[var(--color-ink-faint)]">
                           {s.subUntil ? `till ${fmt(s.subUntil)}` : ""}
@@ -136,6 +146,14 @@ export function AdminShopsManager({ shops }: { shops: AdminShop[] }) {
                       </td>
                       <td className="px-4 py-2.5">
                         <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            onClick={() => { setError(null); setPayFor(s); }}
+                            disabled={pending}
+                            title="Payments"
+                            className="grid size-8 place-items-center rounded-lg text-[var(--color-ink-soft)] hover:bg-[#eef0f3]"
+                          >
+                            <Wallet className="size-4" />
+                          </button>
                           <button
                             onClick={() => { setError(null); setSubFor(s); }}
                             disabled={pending}
@@ -173,7 +191,125 @@ export function AdminShopsManager({ shops }: { shops: AdminShop[] }) {
           onDone={() => { setSubFor(null); router.refresh(); }}
         />
       )}
+      {payFor && (
+        <PaymentsModal shop={payFor} onClose={() => setPayFor(null)} onChange={() => router.refresh()} />
+      )}
     </div>
+  );
+}
+
+const METHODS = ["cash", "bank", "jazzcash", "easypaisa", "other"];
+const METHOD_LABEL: Record<string, string> = {
+  cash: "Cash",
+  bank: "Bank transfer",
+  jazzcash: "JazzCash",
+  easypaisa: "Easypaisa",
+  other: "Other",
+};
+
+function PaymentsModal({ shop, onClose, onChange }: { shop: AdminShop; onClose: () => void; onChange: () => void }) {
+  const [rows, setRows] = React.useState<PaymentRow[] | null>(null);
+  const [total, setTotal] = React.useState(0);
+  const [saving, setSaving] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+  const [method, setMethod] = React.useState("cash");
+
+  const load = React.useCallback(() => {
+    fetchShopPayments(shop.id).then((r) => {
+      if (r.ok) { setRows(r.payments); setTotal(r.total); }
+      else { setRows([]); setError(r.error); }
+    });
+  }, [shop.id]);
+  React.useEffect(() => { load(); }, [load]);
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={`Payments · ${shop.name}`}
+      className="max-w-lg"
+      footer={<Button variant="secondary" size="sm" onClick={onClose}>Close</Button>}
+    >
+      <div className="flex flex-col gap-4">
+        {/* Record a payment */}
+        <form
+          className="rounded-xl border border-[var(--color-line)] bg-[#fafbfc] p-3"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const fd = new FormData(e.currentTarget);
+            setSaving(true);
+            setError(null);
+            const r = await recordShopPayment({
+              shopId: shop.id,
+              amount: Number(fd.get("amount") || 0),
+              method,
+              paidAt: String(fd.get("paidAt") || "") || null,
+              extendUntil: String(fd.get("extendUntil") || "") || null,
+              note: String(fd.get("note") || "") || null,
+            });
+            setSaving(false);
+            if (r.ok) {
+              (e.target as HTMLFormElement).reset();
+              setMethod("cash");
+              load();
+              onChange();
+            } else setError(r.error);
+          }}
+        >
+          <p className="mb-2 text-[13px] font-semibold text-[var(--color-ink)]">Record a payment</p>
+          {error && <p className="mb-2 text-xs font-medium text-[var(--color-danger)]">{error}</p>}
+          <div className="grid grid-cols-2 gap-2">
+            <Field label="Amount (PKR)"><Input name="amount" type="number" min="1" step="any" required placeholder="0" /></Field>
+            <Field label="Method">
+              <Select value={method} onChange={(e) => setMethod(e.target.value)}>
+                {METHODS.map((m) => (
+                  <option key={m} value={m}>{METHOD_LABEL[m]}</option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Paid on"><Input name="paidAt" type="date" /></Field>
+            <Field label="Covers until" hint="Activates & extends subscription"><Input name="extendUntil" type="date" /></Field>
+          </div>
+          <div className="mt-2">
+            <Field label="Note (optional)"><Input name="note" placeholder="e.g. monthly plan" /></Field>
+          </div>
+          <div className="mt-3 flex justify-end">
+            <Button size="sm" type="submit" disabled={saving}>{saving ? "Saving…" : "Record payment"}</Button>
+          </div>
+        </form>
+
+        {/* History */}
+        <div>
+          <div className="mb-1 flex items-center justify-between">
+            <p className="text-[13px] font-semibold text-[var(--color-ink)]">History</p>
+            <p className="text-[12px] text-[var(--color-ink-faint)]">Total paid: {pkr(total)}</p>
+          </div>
+          {rows === null ? (
+            <p className="py-4 text-center text-[13px] text-[var(--color-ink-faint)]">Loading…</p>
+          ) : rows.length === 0 ? (
+            <p className="py-4 text-center text-[13px] text-[var(--color-ink-faint)]">No payments yet.</p>
+          ) : (
+            <ul className="divide-y divide-[var(--color-line)] rounded-xl border border-[var(--color-line)]">
+              {rows.map((p) => (
+                <li key={p.id} className="flex items-center justify-between px-3 py-2 text-[13px]">
+                  <div>
+                    <span className="font-semibold text-[var(--color-ink)]">{pkr(Number(p.amount))}</span>
+                    <span className="ml-2 text-xs text-[var(--color-ink-soft)]">{METHOD_LABEL[p.method] ?? p.method}</span>
+                    {p.note ? <span className="ml-1 text-xs text-[var(--color-ink-faint)]">· {p.note}</span> : null}
+                  </div>
+                  <div className="text-right text-xs text-[var(--color-ink-faint)]">
+                    {new Date(p.paidAt).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}
+                    {p.periodEnd ? (
+                      <span className="block">till {new Date(p.periodEnd).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}</span>
+                    ) : null}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+    </Modal>
   );
 }
 

@@ -8,6 +8,7 @@ import { normalizeRole } from "@/lib/roles";
 import { db } from "@/db";
 import { shops } from "@/db/schema";
 import { ShopSuspended } from "@/components/layout/shop-suspended";
+import { isExpired } from "@/lib/subscription";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -29,11 +30,17 @@ export default async function AppLayout({
   const admin = await isSuperAdmin();
 
   // A shop the platform owner suspended is locked out of the whole app.
+  // An expired subscription only shows a soft banner (no hard lockout).
   let suspended = false;
+  let subExpired = false;
   if (session?.shopId) {
     try {
-      const [s] = await db.select({ status: shops.status }).from(shops).where(eq(shops.id, session.shopId));
+      const [s] = await db
+        .select({ status: shops.status, subStatus: shops.subStatus, subUntil: shops.subUntil })
+        .from(shops)
+        .where(eq(shops.id, session.shopId));
       suspended = s?.status === "suspended";
+      subExpired = !!s && isExpired(s.subStatus, s.subUntil);
     } catch {
       /* best-effort: never let this check break the app */
     }
@@ -45,7 +52,7 @@ export default async function AppLayout({
         {suspended ? (
           <ShopSuspended />
         ) : (
-          <AppShell userName={session?.name ?? "My Shop"} role={role} isAdmin={admin}>
+          <AppShell userName={session?.name ?? "My Shop"} role={role} isAdmin={admin} subExpired={subExpired}>
             {children}
           </AppShell>
         )}

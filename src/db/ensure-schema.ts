@@ -153,6 +153,19 @@ const STATEMENTS: string[] = [
      "created_at" timestamptz DEFAULT now() NOT NULL
    )`,
   `CREATE INDEX IF NOT EXISTS "audit_log_shop_idx" ON "audit_log" ("shop_id", "created_at")`,
+  // Shop subscription payments (super-admin ledger).
+  `CREATE TABLE IF NOT EXISTS "shop_payments" (
+     "id" text PRIMARY KEY NOT NULL,
+     "shop_id" text NOT NULL,
+     "amount" double precision NOT NULL,
+     "method" text NOT NULL DEFAULT 'cash',
+     "note" text,
+     "period_end" timestamptz,
+     "paid_at" timestamptz DEFAULT now() NOT NULL,
+     "recorded_by" text,
+     "created_at" timestamptz DEFAULT now() NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS "shop_payments_shop_idx" ON "shop_payments" ("shop_id", "paid_at")`,
   // Backfill categories from each product's legacy "kind".
   `INSERT INTO "categories" ("id", "shop_id", "name", "is_service", "sort_order")
    SELECT DISTINCT 'cat_' || md5(p.shop_id || '|' || p.kind), p.shop_id,
@@ -207,6 +220,7 @@ async function run(): Promise<void> {
     await db.execute(sql`select "role" from "users" limit 0`);
     await db.execute(sql`select "status", "sub_status" from "shops" limit 0`);
     await db.execute(sql`select 1 from "audit_log" limit 0`);
+    await db.execute(sql`select 1 from "shop_payments" limit 0`);
     schemaCurrent = true;
   } catch {
     // Column missing (or table empty of these columns) -> apply the upgrade.
