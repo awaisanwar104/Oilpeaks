@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Search,
@@ -85,6 +85,13 @@ export function PosTerminal({
   const [cat, setCat] = useState<string>("all");
   const [search, setSearch] = useState("");
   const [cart, setCart] = useState<Line[]>([]);
+  // Transient "just added" marker so the tapped product + its cart line flash.
+  const [flash, setFlash] = useState<{ id: string; key: number } | null>(null);
+  const flashSeq = useRef(0);
+  function pingFlash(id: string) {
+    flashSeq.current += 1;
+    setFlash({ id, key: flashSeq.current });
+  }
   const [discount, setDiscount] = useState(0);
   const [payment, setPayment] = useState<"cash" | "khata">("cash");
   const [received, setReceived] = useState<number | "">("");
@@ -167,6 +174,7 @@ export function PosTerminal({
   }, [custList, custQuery]);
 
   const subtotal = cart.reduce((s, l) => s + l.item.price * l.qty, 0);
+  const itemCount = cart.reduce((s, l) => s + l.qty, 0);
   const total = Math.max(0, subtotal - discount);
   const recNum = received === "" ? total : Number(received);
   const remaining = payment === "khata" ? Math.max(0, total - recNum) : 0;
@@ -182,7 +190,13 @@ export function PosTerminal({
       setError(`${item.name} is out of stock.`);
       return;
     }
+    const existing = cart.find((l) => l.item.id === item.id);
+    if (existing && existing.qty >= max) {
+      setError(`Only ${max} of ${item.name} in stock.`);
+      return;
+    }
     setError(null);
+    pingFlash(item.id);
     setCart((c) => {
       const i = c.findIndex((l) => l.item.id === item.id);
       if (i === -1) return [...c, { item, qty: 1 }];
@@ -444,8 +458,16 @@ export function PosTerminal({
       <div className="lg:sticky lg:top-6 lg:self-start">
         <Card className="flex flex-col lg:max-h-[calc(100dvh-7rem)]">
           <div className="flex items-center justify-between border-b border-[var(--color-line)] px-5 py-4">
-            <h3 className="text-[15px] font-semibold tracking-tight text-[var(--color-ink)]">
+            <h3 className="flex items-center gap-2 text-[15px] font-semibold tracking-tight text-[var(--color-ink)]">
               Invoice
+              {itemCount > 0 && (
+                <span
+                  key={flash?.key ?? 0}
+                  className="pop-bump grid min-w-5 place-items-center rounded-full bg-[var(--color-brand-600)] px-1.5 text-[11px] font-semibold text-white tnum"
+                >
+                  {itemCount}
+                </span>
+              )}
             </h3>
             {cart.length > 0 && (
               <button
@@ -468,8 +490,16 @@ export function PosTerminal({
               </div>
             ) : (
               <ul className="space-y-2.5">
-                {cart.map((l) => (
-                  <li key={l.item.id} className="flex items-center gap-3">
+                {cart.map((l) => {
+                  const isFlash = flash?.id === l.item.id;
+                  return (
+                  <li
+                    key={l.item.id + (isFlash ? `:${flash!.key}` : "")}
+                    className={cn(
+                      "-mx-1 flex items-center gap-3 rounded-lg px-1 py-0.5",
+                      isFlash && "pos-added",
+                    )}
+                  >
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-[13px] font-medium text-[var(--color-ink)]">
                         {l.item.name}
@@ -505,7 +535,8 @@ export function PosTerminal({
                       <Trash2 className="size-3.5" />
                     </button>
                   </li>
-                ))}
+                  );
+                })}
               </ul>
             )}
           </div>
