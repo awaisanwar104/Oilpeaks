@@ -109,3 +109,37 @@ CREATE TABLE IF NOT EXISTS "email_otps" (
 );
 CREATE INDEX IF NOT EXISTS "email_otps_lookup_idx"
   ON "email_otps" ("email", "purpose");
+
+-- ========== 5) Purchases (stock-in) + supplier payables ==========
+ALTER TABLE "suppliers" ADD COLUMN IF NOT EXISTS "payable_balance" double precision NOT NULL DEFAULT 0;
+CREATE TABLE IF NOT EXISTS "purchases" (
+  "id" text PRIMARY KEY NOT NULL,
+  "shop_id" text NOT NULL,
+  "supplier_id" text,
+  "reference" text,
+  "total" double precision NOT NULL DEFAULT 0,
+  "amount_paid" double precision NOT NULL DEFAULT 0,
+  "remaining" double precision NOT NULL DEFAULT 0,
+  "note" text,
+  "created_at" timestamptz DEFAULT now() NOT NULL
+);
+CREATE INDEX IF NOT EXISTS "purchases_shop_idx" ON "purchases" ("shop_id", "created_at");
+CREATE TABLE IF NOT EXISTS "purchase_items" (
+  "id" text PRIMARY KEY NOT NULL,
+  "purchase_id" text NOT NULL,
+  "product_id" text,
+  "name" text NOT NULL,
+  "qty" integer NOT NULL,
+  "cost" double precision NOT NULL,
+  "line_total" double precision NOT NULL
+);
+CREATE INDEX IF NOT EXISTS "purchase_items_purchase_idx" ON "purchase_items" ("purchase_id");
+CREATE TABLE IF NOT EXISTS "supplier_payments" (
+  "id" text PRIMARY KEY NOT NULL,
+  "shop_id" text NOT NULL,
+  "supplier_id" text NOT NULL,
+  "amount" double precision NOT NULL,
+  "note" text,
+  "created_at" timestamptz DEFAULT now() NOT NULL
+);
+CREATE INDEX IF NOT EXISTS "supplier_payments_shop_idx" ON "supplier_payments" ("shop_id", "supplier_id");

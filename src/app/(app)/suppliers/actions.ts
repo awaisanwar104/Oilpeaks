@@ -1,10 +1,10 @@
 "use server";
 
 import { randomUUID } from "crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
-import { suppliers } from "@/db/schema";
+import { suppliers, supplierPayments } from "@/db/schema";
 import { requireShopId } from "@/lib/auth";
 
 export type ActionResult = { ok: boolean; error?: string };
@@ -14,7 +14,49 @@ export type SupplierResult =
 
 function revalidate() {
   revalidatePath("/suppliers");
+  revalidatePath("/purchases");
   revalidatePath("/dashboard");
+}
+
+// Record a payment to a supplier, clearing part of the payable (udhaar).
+export async function paySupplier(input: {
+  supplierId: string;
+  amount: number;
+  note?: string | null;
+}): Promise<ActionResult> {
+  try {
+    const SHOP_ID = await requireShopId();
+    const amount = Math.round((Number(input.amount) || 0) * 100) / 100;
+    if (amount <= 0) return { ok: false, error: "Enter an amount greater than 0" };
+
+    const [s] = await db
+      .select({ id: suppliers.id, payable: suppliers.payableBalance })
+      .from(suppliers)
+      .where(and(eq(suppliers.id, input.supplierId), eq(suppliers.shopId, SHOP_ID)));
+    if (!s) return { ok: false, error: "Supplier not found" };
+
+    // Don't let the payable go negative — cap at what's owed.
+    const applied = Math.min(amount, Number(s.payable));
+    if (applied <= 0) return { ok: false, error: "Nothing is owed to this supplier" };
+
+    await db
+      .update(suppliers)
+      .set({ payableBalance: sql`${suppliers.payableBalance} - ${applied}` })
+      .where(and(eq(suppliers.id, input.supplierId), eq(suppliers.shopId, SHOP_ID)));
+
+    await db.insert(supplierPayments).values({
+      id: randomUUID(),
+      shopId: SHOP_ID,
+      supplierId: input.supplierId,
+      amount: applied,
+      note: input.note?.trim() || null,
+    });
+
+    revalidate();
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Failed" };
+  }
 }
 
 export async function createSupplier(input: {
