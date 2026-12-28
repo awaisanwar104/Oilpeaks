@@ -196,3 +196,15 @@ CREATE TABLE IF NOT EXISTS "shop_payments" (
   "created_at" timestamptz DEFAULT now() NOT NULL
 );
 CREATE INDEX IF NOT EXISTS "shop_payments_shop_idx" ON "shop_payments" ("shop_id", "paid_at");
+
+-- ── Broadcast announcements ───────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS "announcements" (
+  "id" text PRIMARY KEY NOT NULL,
+  "title" text NOT NULL,
+  "body" text NOT NULL,
+  "level" text NOT NULL DEFAULT 'info',
+  "active" boolean NOT NULL DEFAULT true,
+  "created_by" text,
+  "created_at" timestamptz DEFAULT now() NOT NULL
+);
+CREATE INDEX IF NOT EXISTS "announcements_active_idx" ON "announcements" ("active", "created_at");

@@ -248,6 +248,17 @@ export const shopPayments = pgTable("shop_payments", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index("shop_payments_shop_idx").on(t.shopId, t.paidAt)]);
 
+// Platform-wide announcement the super-admin broadcasts to every shop.
+export const announcements = pgTable("announcements", {
+  id: text("id").primaryKey(),
+  title: text("title").notNull(),
+  body: text("body").notNull(),
+  level: text("level").notNull().default("info"), // info | warning | critical
+  active: boolean("active").notNull().default(true),
+  createdBy: text("created_by"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("announcements_active_idx").on(t.active, t.createdAt)]);
+
 // Append-only activity log: who did which important action, and when.
 export const auditLog = pgTable("audit_log", {
   id: text("id").primaryKey(),
@@ -321,4 +332,5 @@ export type PurchaseItem = typeof purchaseItems.$inferSelect;
 export type SupplierPayment = typeof supplierPayments.$inferSelect;
 export type KhataPayment = typeof khataPayments.$inferSelect;
 export type ShopPayment = typeof shopPayments.$inferSelect;
+export type Announcement = typeof announcements.$inferSelect;
 export type AuditEntry = typeof auditLog.$inferSelect;

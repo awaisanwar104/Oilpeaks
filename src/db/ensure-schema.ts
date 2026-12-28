@@ -166,6 +166,17 @@ const STATEMENTS: string[] = [
      "created_at" timestamptz DEFAULT now() NOT NULL
    )`,
   `CREATE INDEX IF NOT EXISTS "shop_payments_shop_idx" ON "shop_payments" ("shop_id", "paid_at")`,
+  // Platform broadcast announcements.
+  `CREATE TABLE IF NOT EXISTS "announcements" (
+     "id" text PRIMARY KEY NOT NULL,
+     "title" text NOT NULL,
+     "body" text NOT NULL,
+     "level" text NOT NULL DEFAULT 'info',
+     "active" boolean NOT NULL DEFAULT true,
+     "created_by" text,
+     "created_at" timestamptz DEFAULT now() NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS "announcements_active_idx" ON "announcements" ("active", "created_at")`,
   // Backfill categories from each product's legacy "kind".
   `INSERT INTO "categories" ("id", "shop_id", "name", "is_service", "sort_order")
    SELECT DISTINCT 'cat_' || md5(p.shop_id || '|' || p.kind), p.shop_id,
@@ -221,6 +232,7 @@ async function run(): Promise<void> {
     await db.execute(sql`select "status", "sub_status" from "shops" limit 0`);
     await db.execute(sql`select 1 from "audit_log" limit 0`);
     await db.execute(sql`select 1 from "shop_payments" limit 0`);
+    await db.execute(sql`select 1 from "announcements" limit 0`);
     schemaCurrent = true;
   } catch {
     // Column missing (or table empty of these columns) -> apply the upgrade.

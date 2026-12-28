@@ -1,7 +1,7 @@
 import "server-only";
 import { sql, desc, eq, gte } from "drizzle-orm";
 import { db } from "./index";
-import { shops, users, invoices, shopPayments } from "./schema";
+import { shops, users, invoices, shopPayments, announcements } from "./schema";
 import { requireSuperAdmin } from "@/lib/auth";
 import { effectiveSubStatus, type SubStatus } from "@/lib/subscription";
 
@@ -135,6 +135,12 @@ export async function getShopPayments(shopId: string): Promise<{ payments: ShopP
     })),
     total: rows.reduce((s, r) => s + r.amount, 0),
   };
+}
+
+/** All announcements (active and inactive), newest first — for the admin UI. */
+export async function getAllAnnouncements() {
+  await requireSuperAdmin();
+  return db.select().from(announcements).orderBy(desc(announcements.createdAt));
 }
 
 /** Recent payments across all shops (platform payments feed). */
