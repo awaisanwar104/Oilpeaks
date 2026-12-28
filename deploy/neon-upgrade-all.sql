@@ -143,3 +143,9 @@ CREATE TABLE IF NOT EXISTS "supplier_payments" (
   "created_at" timestamptz DEFAULT now() NOT NULL
 );
 CREATE INDEX IF NOT EXISTS "supplier_payments_shop_idx" ON "supplier_payments" ("shop_id", "supplier_id");
+
+-- ── Void / return support ────────────────────────────────────────────────
+-- A voided sale or purchase keeps its row but is reversed (stock + money) and
+-- excluded from all income totals. Safe to run repeatedly.
+ALTER TABLE "invoices"  ADD COLUMN IF NOT EXISTS "voided_at" timestamptz;
+ALTER TABLE "purchases" ADD COLUMN IF NOT EXISTS "voided_at" timestamptz;

@@ -120,6 +120,10 @@ const STATEMENTS: string[] = [
      "created_at" timestamptz DEFAULT now() NOT NULL
    )`,
   `CREATE INDEX IF NOT EXISTS "supplier_payments_shop_idx" ON "supplier_payments" ("shop_id", "supplier_id")`,
+  // Void / return support: a voided sale or purchase keeps its row but is
+  // reversed (stock + money) and excluded from all income math.
+  `ALTER TABLE "invoices" ADD COLUMN IF NOT EXISTS "voided_at" timestamptz`,
+  `ALTER TABLE "purchases" ADD COLUMN IF NOT EXISTS "voided_at" timestamptz`,
   // Backfill categories from each product's legacy "kind".
   `INSERT INTO "categories" ("id", "shop_id", "name", "is_service", "sort_order")
    SELECT DISTINCT 'cat_' || md5(p.shop_id || '|' || p.kind), p.shop_id,
@@ -168,6 +172,8 @@ async function run(): Promise<void> {
     await db.execute(sql`select "payable_balance" from "suppliers" limit 0`);
     await db.execute(sql`select 1 from "purchases" limit 0`);
     await db.execute(sql`select 1 from "supplier_payments" limit 0`);
+    await db.execute(sql`select "voided_at" from "invoices" limit 0`);
+    await db.execute(sql`select "voided_at" from "purchases" limit 0`);
     schemaCurrent = true;
   } catch {
     // Column missing (or table empty of these columns) -> apply the upgrade.

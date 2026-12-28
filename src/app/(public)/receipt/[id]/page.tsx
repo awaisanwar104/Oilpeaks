@@ -53,7 +53,12 @@ export default async function ReceiptPage({
             </Link>
           </div>
         )}
-        <div className="rounded-2xl border border-[var(--color-line)] bg-white p-6 shadow-sm print:border-0 print:shadow-none">
+        {invoice.voidedAt && (
+          <div className="mb-4 rounded-xl border border-[var(--color-danger)] bg-[var(--color-danger-soft)] px-4 py-2.5 text-center text-sm font-semibold text-[var(--color-danger)]">
+            VOIDED — this sale was returned and is no longer valid.
+          </div>
+        )}
+        <div className={`rounded-2xl border border-[var(--color-line)] bg-white p-6 shadow-sm print:border-0 print:shadow-none ${invoice.voidedAt ? "opacity-70" : ""}`}>
           {/* Branded header */}
           <div className="flex flex-col items-center text-center">
             {shop?.logoUrl ? (
