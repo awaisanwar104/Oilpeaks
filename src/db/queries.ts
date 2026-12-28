@@ -392,6 +392,52 @@ export async function getBrands() {
     .orderBy(asc(brands.name));
 }
 
+/** Profit for a period: revenue (sales, voided excluded) minus cost of goods
+ *  sold (sold items × each product's cost; services cost 0) minus expenses.
+ *  COGS uses the product's CURRENT cost — invoice items don't snapshot cost —
+ *  so it's an estimate when a product's cost has changed since the sale. */
+export async function getProfitSummary(filters: InvoiceFilters = {}) {
+  const SHOP_ID = await requireShopId();
+  const fromD = filters.from ? new Date(`${filters.from}T00:00:00`) : null;
+  const toD = filters.to ? new Date(`${filters.to}T23:59:59.999`) : null;
+
+  const expConds = [eq(expenses.shopId, SHOP_ID)];
+  if (fromD) expConds.push(gte(expenses.createdAt, fromD));
+  if (toD) expConds.push(lte(expenses.createdAt, toD));
+
+  const [sales, cogsRow, expRow] = await Promise.all([
+    invoiceTotals(filters),
+    db
+      .select({
+        cogs: sql<number>`coalesce(sum(${invoiceItems.quantity} * coalesce(${products.cost}, 0)), 0)`,
+      })
+      .from(invoiceItems)
+      .innerJoin(invoices, eq(invoiceItems.invoiceId, invoices.id))
+      .leftJoin(products, eq(invoiceItems.productId, products.id))
+      .where(invoiceWhere(SHOP_ID, filters))
+      .then((r) => r[0]),
+    db
+      .select({ total: sql<number>`coalesce(sum(${expenses.amount}),0)`, count: sql<number>`count(*)` })
+      .from(expenses)
+      .where(and(...expConds))
+      .then((r) => r[0]),
+  ]);
+
+  const revenue = sales.total;
+  const cogs = Number(cogsRow?.cogs ?? 0);
+  const expensesTotal = Number(expRow?.total ?? 0);
+  const grossProfit = revenue - cogs;
+  return {
+    revenue,
+    cogs,
+    grossProfit,
+    expenses: expensesTotal,
+    expenseCount: Number(expRow?.count ?? 0),
+    invoiceCount: sales.count,
+    netProfit: grossProfit - expensesTotal,
+  };
+}
+
 export async function getExpenses() {
   const SHOP_ID = await requireShopId();
   return db

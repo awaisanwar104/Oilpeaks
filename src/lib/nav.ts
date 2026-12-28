@@ -30,7 +30,7 @@ export const NAV_ITEMS: NavItem[] = [
   { label: "Service Reminders", href: "/reminders", icon: BellRing },
   { label: "Sales", href: "/incomes", icon: TrendingUp },
   { label: "Invoices", href: "/invoices", icon: ReceiptText },
-  { label: "Expenses", href: "/expenses", icon: Receipt },
+  { label: "Profit & Expenses", href: "/expenses", icon: Receipt },
   { label: "Suppliers", href: "/suppliers", icon: Truck },
   { label: "Purchases", href: "/purchases", icon: ShoppingCart },
   { label: "Analytics", href: "/analytics", icon: BarChart3 },
