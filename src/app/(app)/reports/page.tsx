@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Stat } from "@/components/ui/stat";
+import { RestoreBackup } from "@/components/settings/restore-backup";
 import { getReportSummary } from "@/db/queries";
 import { pkr, num } from "@/lib/utils";
 
@@ -206,6 +207,8 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
           Tip: your database (Neon) also keeps automatic recovery for a short window. For a longer safety net,
           upgrade the Neon plan for extended point-in-time restore.
         </p>
+
+        <RestoreBackup />
       </Card>
     </div>
   );
