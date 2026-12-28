@@ -99,6 +99,7 @@ export function PosTerminal({
   const [doneId, setDoneId] = useState<string | null>(null);
   const [waPhone, setWaPhone] = useState("");
   const [saving, setSaving] = useState(false);
+  const saleRef = useRef<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
 
@@ -236,6 +237,7 @@ export function PosTerminal({
     setCustQuery("");
     setDone(null);
     setDoneId(null);
+    saleRef.current = null;
     router.refresh();
   }
   async function complete() {
@@ -245,6 +247,10 @@ export function PosTerminal({
       setAddingCustomer(true);
       return;
     }
+    // Stable idempotency key for this sale attempt: a double-tap or retry after
+    // a dropped response reuses it, so the server returns the same invoice
+    // instead of billing twice. Reset once the sale is safely recorded.
+    if (!saleRef.current) saleRef.current = crypto.randomUUID();
     setSaving(true);
     setError(null);
     const res = await createInvoice({
@@ -259,9 +265,11 @@ export function PosTerminal({
       discount,
       paymentType: payment,
       amountReceived: recNum,
+      clientRef: saleRef.current,
     });
     setSaving(false);
     if (res.ok && res.number) {
+      saleRef.current = null;
       setWaPhone(customer?.mobile ?? "");
       setDoneId(res.id ?? null);
       setDone(res.number);

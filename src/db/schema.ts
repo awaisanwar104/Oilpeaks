@@ -7,6 +7,7 @@ import {
   boolean,
   timestamp,
   index,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 
 /* ----------------------------------------------------------------
@@ -125,6 +126,9 @@ export const invoices = pgTable("invoices", {
   amountReceived: doublePrecision("amount_received").notNull().default(0),
   remaining: doublePrecision("remaining").notNull().default(0),
   promissoryDate: timestamp("promissory_date", { withTimezone: true }),
+  // Client-generated id for idempotency: a double-tap / retry with the same
+  // ref returns the first invoice instead of creating a duplicate sale.
+  clientRef: text("client_ref"),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
@@ -132,6 +136,7 @@ export const invoices = pgTable("invoices", {
   index("invoices_shop_idx").on(t.shopId),
   index("invoices_shop_created_idx").on(t.shopId, t.createdAt),
   index("invoices_customer_idx").on(t.customerId),
+  uniqueIndex("invoices_shop_client_ref_idx").on(t.shopId, t.clientRef),
 ]);
 
 export const invoiceItems = pgTable("invoice_items", {
@@ -190,6 +195,16 @@ export const baySessions = pgTable("bay_sessions", {
     .defaultNow(),
 }, (t) => [index("bay_sessions_shop_idx").on(t.shopId)]);
 
+// One row per auth attempt (login/signup), used for rate limiting. Keyed by a
+// bucket like "login:user@x" or "ip:1.2.3.4"; old rows are pruned on write.
+export const authAttempts = pgTable("auth_attempts", {
+  id: text("id").primaryKey(),
+  bucket: text("bucket").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+}, (t) => [index("auth_attempts_bucket_idx").on(t.bucket, t.createdAt)]);
+
 // keep a reference so `sql` import is always used across dialects
 export const _now = sql`now()`;
 
@@ -205,3 +220,4 @@ export type Product = typeof products.$inferSelect;
 export type Invoice = typeof invoices.$inferSelect;
 export type InvoiceItem = typeof invoiceItems.$inferSelect;
 export type Expense = typeof expenses.$inferSelect;
+export type AuthAttempt = typeof authAttempts.$inferSelect;

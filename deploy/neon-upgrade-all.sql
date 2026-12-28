@@ -82,3 +82,15 @@ CREATE INDEX IF NOT EXISTS "invoices_customer_idx" ON "invoices" ("customer_id")
 CREATE INDEX IF NOT EXISTS "products_shop_idx" ON "products" ("shop_id");
 CREATE INDEX IF NOT EXISTS "products_category_idx" ON "products" ("category_id");
 CREATE INDEX IF NOT EXISTS "vehicles_customer_idx" ON "vehicles" ("customer_id");
+
+-- ========== 4) Hardening: invoice idempotency + auth rate limiting ==========
+ALTER TABLE "invoices" ADD COLUMN IF NOT EXISTS "client_ref" text;
+CREATE UNIQUE INDEX IF NOT EXISTS "invoices_shop_client_ref_idx"
+  ON "invoices" ("shop_id", "client_ref");
+CREATE TABLE IF NOT EXISTS "auth_attempts" (
+  "id" text PRIMARY KEY NOT NULL,
+  "bucket" text NOT NULL,
+  "created_at" timestamptz DEFAULT now() NOT NULL
+);
+CREATE INDEX IF NOT EXISTS "auth_attempts_bucket_idx"
+  ON "auth_attempts" ("bucket", "created_at");

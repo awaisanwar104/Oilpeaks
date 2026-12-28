@@ -5,6 +5,7 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Stat } from "@/components/ui/stat";
 import { invoicesPage, invoiceTotals } from "@/db/queries";
+import { isInvoicePaid } from "@/lib/money";
 import { pkr, num } from "@/lib/utils";
 
 export const instant = false;
@@ -130,10 +131,7 @@ export default async function IncomesPage({
           {/* Mobile: stacked cards */}
           <div className="divide-y divide-[var(--color-line)] border-t border-[var(--color-line)] sm:hidden">
             {invoices.map((i) => {
-              const paid =
-                i.paymentType !== "khata" ||
-                i.remaining <= 0 ||
-                (i.custKhata != null && i.custKhata <= 0.0001);
+              const paid = isInvoicePaid({ paymentType: i.paymentType, remaining: i.remaining, customerKhata: i.custKhata });
               return (
                 <div key={i.id} className="flex items-center justify-between gap-3 px-5 py-3">
                   <div className="min-w-0">
@@ -169,10 +167,7 @@ export default async function IncomesPage({
               </thead>
               <tbody>
                 {invoices.map((i) => {
-                  const paid =
-                    i.paymentType !== "khata" ||
-                    i.remaining <= 0 ||
-                    (i.custKhata != null && i.custKhata <= 0.0001);
+                  const paid = isInvoicePaid({ paymentType: i.paymentType, remaining: i.remaining, customerKhata: i.custKhata });
                   return (
                     <tr key={i.id} className="border-b border-[var(--color-line)] last:border-0 hover:bg-[#fafbfc]">
                       <td className="px-5 py-3 text-[13px] font-medium tnum text-[var(--color-ink)]">{i.number}</td>
