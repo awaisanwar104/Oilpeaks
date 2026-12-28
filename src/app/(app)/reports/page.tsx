@@ -10,6 +10,8 @@ import {
   Download,
   Package,
   Users,
+  DatabaseBackup,
+  ShieldCheck,
 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Stat } from "@/components/ui/stat";
@@ -179,6 +181,29 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
             </a>
           ))}
         </div>
+      </Card>
+
+      {/* Full data backup */}
+      <Card className="px-5 py-4">
+        <div className="flex items-center gap-2">
+          <ShieldCheck className="size-4 text-[var(--color-positive)]" />
+          <h3 className="text-[15px] font-semibold tracking-tight text-[var(--color-ink)]">Full data backup</h3>
+        </div>
+        <p className="mt-1 text-[13px] text-[var(--color-ink-soft)]">
+          Download a complete copy of your shop&apos;s data (customers, vehicles, products, sales, khata,
+          purchases, suppliers, payments) as a single file. Keep it somewhere safe — your phone, Google Drive,
+          or email it to yourself. Do this weekly. The file holds no passwords.
+        </p>
+        <a
+          href="/api/export/backup"
+          className="mt-3 inline-flex items-center gap-2 rounded-lg bg-[var(--color-ink)] px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
+        >
+          <DatabaseBackup className="size-4" /> Download full backup
+        </a>
+        <p className="mt-3 text-[12px] text-[var(--color-ink-faint)]">
+          Tip: your database (Neon) also keeps automatic recovery for a short window. For a longer safety net,
+          upgrade the Neon plan for extended point-in-time restore.
+        </p>
       </Card>
     </div>
   );
