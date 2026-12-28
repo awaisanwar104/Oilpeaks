@@ -64,6 +64,16 @@ const STATEMENTS: string[] = [
    )`,
   `CREATE INDEX IF NOT EXISTS "suppliers_shop_idx" ON "suppliers" ("shop_id")`,
   `CREATE INDEX IF NOT EXISTS "bay_sessions_shop_idx" ON "bay_sessions" ("shop_id")`,
+  // Idempotency key for invoices (stops duplicate sales on a retry/double-tap).
+  `ALTER TABLE "invoices" ADD COLUMN IF NOT EXISTS "client_ref" text`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "invoices_shop_client_ref_idx" ON "invoices" ("shop_id", "client_ref")`,
+  // Auth attempts, for login/signup rate limiting.
+  `CREATE TABLE IF NOT EXISTS "auth_attempts" (
+     "id" text PRIMARY KEY NOT NULL,
+     "bucket" text NOT NULL,
+     "created_at" timestamptz DEFAULT now() NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS "auth_attempts_bucket_idx" ON "auth_attempts" ("bucket", "created_at")`,
   // Backfill categories from each product's legacy "kind".
   `INSERT INTO "categories" ("id", "shop_id", "name", "is_service", "sort_order")
    SELECT DISTINCT 'cat_' || md5(p.shop_id || '|' || p.kind), p.shop_id,
@@ -105,6 +115,8 @@ async function run(): Promise<void> {
     await db.execute(sql`select "logo_url", "bay_count" from "shops" limit 0`);
     await db.execute(sql`select 1 from "suppliers" limit 0`);
     await db.execute(sql`select 1 from "bay_sessions" limit 0`);
+    await db.execute(sql`select "client_ref" from "invoices" limit 0`);
+    await db.execute(sql`select 1 from "auth_attempts" limit 0`);
     schemaCurrent = true;
   } catch {
     // Column missing (or table empty of these columns) -> apply the upgrade.

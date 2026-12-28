@@ -6,6 +6,8 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { invoices, invoiceItems, products, customers, vehicles } from "@/db/schema";
 import { requireShopId } from "@/lib/auth";
+import { log } from "@/lib/logger";
+import { computeInvoice } from "@/lib/money";
 
 export type PosCustomerResult =
   | {
@@ -90,6 +92,8 @@ export type NewInvoiceInput = {
   discount: number;
   paymentType: "cash" | "khata";
   amountReceived: number;
+  /** Client-generated id so a retry/double-tap doesn't create a second sale. */
+  clientRef?: string | null;
 };
 
 export type NewInvoiceResult = {
@@ -107,6 +111,14 @@ export async function createInvoice(
   try {
     const SHOP_ID = await requireShopId();
     if (!input.items.length) return { ok: false, error: "No items" };
+
+    // Idempotency: if this exact sale was already recorded (same clientRef),
+    // return the original invoice instead of billing again.
+    const clientRef = input.clientRef?.trim() || null;
+    if (clientRef) {
+      const prior = await existingInvoice(SHOP_ID, clientRef);
+      if (prior) return prior;
+    }
 
     // Stock check: never sell more of a physical product than is in stock.
     const ids = [...new Set(input.items.map((i) => i.productId))];
@@ -135,17 +147,12 @@ export async function createInvoice(
       }
     }
 
-    const subtotal = input.items.reduce(
-      (s, i) => s + i.price * i.quantity,
-      0,
-    );
-    const discount = Math.max(0, input.discount || 0);
-    const total = Math.max(0, subtotal - discount);
-    const received =
-      input.paymentType === "khata"
-        ? Math.max(0, Math.min(input.amountReceived || 0, total))
-        : total;
-    const remaining = Math.max(0, total - received);
+    const { subtotal, discount, total, received, remaining } = computeInvoice({
+      items: input.items,
+      discount: input.discount,
+      paymentType: input.paymentType,
+      amountReceived: input.amountReceived,
+    });
 
     const id = randomUUID();
     const number = "INV-" + Math.floor(10000 + Math.random() * 90000);
@@ -169,19 +176,30 @@ export async function createInvoice(
       };
     }
 
-    await db.insert(invoices).values({
-      id,
-      shopId: SHOP_ID,
-      number,
-      customerId,
-      customerName: input.customerName ?? "Walk-in",
-      subtotal,
-      discount,
-      total,
-      paymentType: input.paymentType,
-      amountReceived: received,
-      remaining,
-    });
+    try {
+      await db.insert(invoices).values({
+        id,
+        shopId: SHOP_ID,
+        number,
+        customerId,
+        customerName: input.customerName ?? "Walk-in",
+        subtotal,
+        discount,
+        total,
+        paymentType: input.paymentType,
+        amountReceived: received,
+        remaining,
+        clientRef,
+      });
+    } catch (e) {
+      // Unique (shop_id, client_ref) violation = a concurrent request already
+      // recorded this sale. Return that one; don't double-apply side effects.
+      if (clientRef && /duplicate key|unique/i.test(e instanceof Error ? e.message : String(e))) {
+        const prior = await existingInvoice(SHOP_ID, clientRef);
+        if (prior) return prior;
+      }
+      throw e;
+    }
 
     for (const it of input.items) {
       await db.insert(invoiceItems).values({
@@ -218,8 +236,29 @@ export async function createInvoice(
     revalidatePath("/analytics");
     revalidatePath("/incomes");
 
+    log.info("invoice_created", { number, total, paymentType: input.paymentType });
     return { ok: true, id, number, total, remaining };
   } catch (e) {
+    log.error("invoice_create_failed", e);
     return { ok: false, error: e instanceof Error ? e.message : "Failed" };
   }
+}
+
+/** Look up an already-recorded invoice by its idempotency key. */
+async function existingInvoice(
+  shopId: string,
+  clientRef: string,
+): Promise<NewInvoiceResult | null> {
+  const [inv] = await db
+    .select({
+      id: invoices.id,
+      number: invoices.number,
+      total: invoices.total,
+      remaining: invoices.remaining,
+    })
+    .from(invoices)
+    .where(and(eq(invoices.shopId, shopId), eq(invoices.clientRef, clientRef)));
+  return inv
+    ? { ok: true, id: inv.id, number: inv.number, total: inv.total, remaining: inv.remaining }
+    : null;
 }

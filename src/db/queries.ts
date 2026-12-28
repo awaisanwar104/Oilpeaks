@@ -1,6 +1,7 @@
 import "server-only";
 import { and, desc, eq, gte, lte, asc, or, ilike, sql } from "drizzle-orm";
 import { db } from "./index";
+import { collectedFromSales } from "@/lib/money";
 import {
   shops,
   products,
@@ -286,7 +287,7 @@ export async function invoiceTotals(filters: InvoiceFilters = {}) {
   // (at the till, or later when a khata balance is cleared). So "Collected" is
   // simply sales minus what's still outstanding — this reconciles the cards and
   // reflects khata repayments that the invoice's frozen amountReceived misses.
-  const collected = Math.max(0, total - onKhata);
+  const collected = collectedFromSales(total, onKhata);
   return {
     count: Number(row.count),
     total,
@@ -363,7 +364,7 @@ export async function getAnalytics() {
   // (same reconciling definition the Incomes page uses). Collected is then just
   // sales minus what's still outstanding, so it counts later khata repayments.
   const outstanding = await khataOutstanding(SHOP_ID);
-  const totalCollected = Math.max(0, totalSales - outstanding);
+  const totalCollected = collectedFromSales(totalSales, outstanding);
 
   const items = await db
     .select({
