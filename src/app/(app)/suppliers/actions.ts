@@ -6,7 +6,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { desc } from "drizzle-orm";
 import { suppliers, supplierPayments, purchases } from "@/db/schema";
-import { requireShopId } from "@/lib/auth";
+import { requireShopId, assertManager } from "@/lib/auth";
 
 export type ActionResult = { ok: boolean; error?: string };
 
@@ -182,7 +182,7 @@ export async function updateSupplier(input: {
 
 export async function deleteSupplier(id: string): Promise<ActionResult> {
   try {
-    const SHOP_ID = await requireShopId();
+    const SHOP_ID = (await assertManager()).shopId;
     await db
       .delete(suppliers)
       .where(and(eq(suppliers.id, id), eq(suppliers.shopId, SHOP_ID)));

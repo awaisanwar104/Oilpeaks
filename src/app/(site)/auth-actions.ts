@@ -9,6 +9,7 @@ import { shops, users } from "@/db/schema";
 import { seedShopDefaults } from "@/db/seed-shop";
 import { ensureSchema } from "@/db/ensure-schema";
 import { hashPassword, verifyPassword, startSession, endSession } from "@/lib/auth";
+import { normalizeRole, type Role } from "@/lib/roles";
 import { rateLimit, clearRateLimit } from "@/lib/rate-limit";
 import { log } from "@/lib/logger";
 import { isEmailConfigured, sendEmail, otpEmail } from "@/lib/email";
@@ -102,7 +103,7 @@ export async function signup(input: {
       return { ok: true, needsVerification: true, email };
     }
 
-    await startSession({ userId, shopId, name: shopName });
+    await startSession({ userId, shopId, name: shopName, role: "manager" });
     log.info("signup_ok", { shopId });
   } catch (e) {
     log.error("signup_failed", e, { email });
@@ -131,7 +132,7 @@ export async function login(input: {
     return { ok: false, error: TOO_MANY };
   }
 
-  let verified: { userId: string; shopId: string; name: string } | null = null;
+  let verified: { userId: string; shopId: string; name: string; role: Role } | null = null;
   try {
     await ensureSchema();
     const [user] = await db.select().from(users).where(eq(users.email, email));
@@ -145,7 +146,7 @@ export async function login(input: {
     }
 
     await clearRateLimit(`login:${email}`);
-    verified = { userId: user.id, shopId: user.shopId, name: user.name };
+    verified = { userId: user.id, shopId: user.shopId, name: user.name, role: normalizeRole(user.role) };
   } catch (e) {
     log.error("login_failed", e, { email });
     return { ok: false, error: dbErrorMessage(e) };
@@ -165,7 +166,7 @@ export async function verifyEmail(input: {
   const gate = await rateLimit(`verify-ip:${ip}`, 20, 15 * 60);
   if (!gate.ok) return { ok: false, error: TOO_MANY };
 
-  let session: { userId: string; shopId: string; name: string } | null = null;
+  let session: { userId: string; shopId: string; name: string; role: Role } | null = null;
   try {
     await ensureSchema();
     const check = await verifyOtp(email, "signup", input.code);
@@ -175,7 +176,7 @@ export async function verifyEmail(input: {
     if (!user) return { ok: false, error: "Account not found." };
 
     await db.update(users).set({ emailVerified: true }).where(eq(users.id, user.id));
-    session = { userId: user.id, shopId: user.shopId, name: user.name };
+    session = { userId: user.id, shopId: user.shopId, name: user.name, role: normalizeRole(user.role) };
     log.info("email_verified", { shopId: user.shopId });
   } catch (e) {
     log.error("verify_failed", e, { email });
@@ -252,7 +253,7 @@ export async function resetPassword(input: {
   const gate = await rateLimit(`reset-do-ip:${ip}`, 20, 15 * 60);
   if (!gate.ok) return { ok: false, error: TOO_MANY };
 
-  let session: { userId: string; shopId: string; name: string } | null = null;
+  let session: { userId: string; shopId: string; name: string; role: Role } | null = null;
   try {
     await ensureSchema();
     const check = await verifyOtp(email, "reset", input.code);
@@ -266,7 +267,7 @@ export async function resetPassword(input: {
       .set({ passwordHash: hashPassword(input.password), emailVerified: true })
       .where(eq(users.id, user.id));
     await clearRateLimit(`login:${email}`);
-    session = { userId: user.id, shopId: user.shopId, name: user.name };
+    session = { userId: user.id, shopId: user.shopId, name: user.name, role: normalizeRole(user.role) };
     log.info("password_reset", { shopId: user.shopId });
   } catch (e) {
     log.error("reset_failed", e, { email });

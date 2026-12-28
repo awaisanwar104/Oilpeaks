@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { shops } from "@/db/schema";
-import { requireShopId } from "@/lib/auth";
+import { requireShopId, assertManager } from "@/lib/auth";
 
 export type ActionResult = { ok: boolean; error?: string };
 
@@ -17,7 +17,7 @@ export async function updateShop(input: {
   bayCount?: number;
 }): Promise<ActionResult> {
   try {
-    const SHOP_ID = await requireShopId();
+    const SHOP_ID = (await assertManager()).shopId;
     const name = input.name?.trim();
     if (!name) return { ok: false, error: "Shop name is required" };
     // Guard against an oversized logo bloating the row (data URLs).

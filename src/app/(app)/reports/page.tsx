@@ -1,4 +1,5 @@
 import { connection } from "next/server";
+import { requireManagerPage } from "@/lib/auth";
 import Link from "next/link";
 import {
   TrendingUp,
@@ -63,6 +64,7 @@ const EXPORTS = [
 
 export default async function ReportsPage({ searchParams }: { searchParams: Promise<SP> }) {
   await connection();
+  await requireManagerPage();
   const sp = await searchParams;
 
   // Explicit from/to win; otherwise a preset (default: this month).

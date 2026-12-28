@@ -3,6 +3,7 @@ import { Inter } from "next/font/google";
 import "../globals.css";
 import { AppShell } from "@/components/layout/app-shell";
 import { getSession } from "@/lib/auth";
+import { normalizeRole } from "@/lib/roles";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -20,10 +21,13 @@ export default async function AppLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   const session = await getSession();
+  const role = normalizeRole(session?.role);
   return (
     <html lang="en" className={inter.variable}>
       <body className="antialiased">
-        <AppShell userName={session?.name ?? "My Shop"}>{children}</AppShell>
+        <AppShell userName={session?.name ?? "My Shop"} role={role}>
+          {children}
+        </AppShell>
       </body>
     </html>
   );

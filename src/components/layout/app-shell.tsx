@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { Sidebar } from "./sidebar";
 import { Topbar } from "./topbar";
 import { NAV_ITEMS } from "@/lib/nav";
+import { canAccess, type Role } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 
 function titleFor(pathname: string) {
@@ -18,19 +19,22 @@ function titleFor(pathname: string) {
 export function AppShell({
   children,
   userName = "My Shop",
+  role = "manager",
 }: {
   children: React.ReactNode;
   userName?: string;
+  role?: Role;
 }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const pathname = usePathname();
   const title = titleFor(pathname);
+  const items = NAV_ITEMS.filter((i) => canAccess(role, i.href));
 
   return (
     <div className="flex h-dvh overflow-hidden bg-[var(--color-canvas)]">
       {/* Desktop sidebar */}
       <aside className="hidden w-64 shrink-0 border-r border-[var(--color-line)] lg:block">
-        <Sidebar />
+        <Sidebar items={items} />
       </aside>
 
       {/* Mobile sidebar */}
@@ -53,7 +57,7 @@ export function AppShell({
             mobileOpen ? "translate-x-0" : "-translate-x-full",
           )}
         >
-          <Sidebar onNavigate={() => setMobileOpen(false)} />
+          <Sidebar items={items} onNavigate={() => setMobileOpen(false)} />
         </aside>
       </div>
 

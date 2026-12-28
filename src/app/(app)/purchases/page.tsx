@@ -1,4 +1,5 @@
 import { connection } from "next/server";
+import { requireManagerPage } from "@/lib/auth";
 import { getPurchases, getProducts, getSuppliers } from "@/db/queries";
 import { PurchasesManager } from "@/components/purchases/purchases-manager";
 
@@ -6,6 +7,7 @@ export const instant = false;
 
 export default async function PurchasesPage() {
   await connection();
+  await requireManagerPage();
   const [rows, products, suppliers] = await Promise.all([
     getPurchases(),
     getProducts(),
