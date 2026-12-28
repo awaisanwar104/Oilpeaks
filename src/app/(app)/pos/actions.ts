@@ -6,8 +6,10 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { invoices, invoiceItems, products, customers, vehicles } from "@/db/schema";
 import { requireShopId, assertManager } from "@/lib/auth";
+import { recordAudit } from "@/lib/audit";
 import { log } from "@/lib/logger";
 import { computeInvoice } from "@/lib/money";
+import { pkr } from "@/lib/utils";
 
 export type PosCustomerResult =
   | {
@@ -236,6 +238,10 @@ export async function createInvoice(
     revalidatePath("/analytics");
     revalidatePath("/incomes");
 
+    await recordAudit("sale.create", {
+      entity: number,
+      detail: `${pkr(total)}${input.paymentType === "khata" ? " · on khata" : " · cash"}`,
+    });
     log.info("invoice_created", { number, total, paymentType: input.paymentType });
     return { ok: true, id, number, total, remaining };
   } catch (e) {
@@ -256,6 +262,8 @@ export async function voidInvoice(invoiceId: string): Promise<{ ok: boolean; err
     const [inv] = await db
       .select({
         id: invoices.id,
+        number: invoices.number,
+        total: invoices.total,
         customerId: invoices.customerId,
         remaining: invoices.remaining,
         voidedAt: invoices.voidedAt,
@@ -298,6 +306,7 @@ export async function voidInvoice(invoiceId: string): Promise<{ ok: boolean; err
     revalidatePath("/analytics");
     revalidatePath("/products");
     revalidatePath("/vehicles");
+    await recordAudit("sale.void", { entity: inv.number, detail: `${pkr(Number(inv.total))} reversed` });
     log.info("invoice_voided", { shopId: SHOP_ID, invoiceId });
     return { ok: true };
   } catch (e) {

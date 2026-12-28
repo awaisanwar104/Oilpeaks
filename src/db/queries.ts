@@ -16,6 +16,7 @@ import {
   baySessions,
   purchases,
   purchaseItems,
+  auditLog,
 } from "./schema";
 import { requireShopId } from "@/lib/auth";
 
@@ -344,6 +345,24 @@ export async function getReportSummary(filters: InvoiceFilters = {}) {
     // Rough cash profit for the window: money actually collected minus expenses.
     net: sales.collected - expensesTotal,
   };
+}
+
+/** Recent activity-log entries for this shop, newest first. */
+export async function getAuditLog(limit = 200) {
+  const SHOP_ID = await requireShopId();
+  return db
+    .select({
+      id: auditLog.id,
+      userName: auditLog.userName,
+      action: auditLog.action,
+      entity: auditLog.entity,
+      detail: auditLog.detail,
+      createdAt: auditLog.createdAt,
+    })
+    .from(auditLog)
+    .where(eq(auditLog.shopId, SHOP_ID))
+    .orderBy(desc(auditLog.createdAt))
+    .limit(Math.min(Math.max(limit, 1), 500));
 }
 
 export async function getProducts() {

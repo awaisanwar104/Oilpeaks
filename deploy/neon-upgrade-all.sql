@@ -163,3 +163,16 @@ CREATE INDEX IF NOT EXISTS "khata_payments_shop_idx" ON "khata_payments" ("shop_
 
 -- ── Staff roles ──────────────────────────────────────────────────────────
 ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "role" text NOT NULL DEFAULT 'manager';
+
+-- ── Activity log ─────────────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS "audit_log" (
+  "id" text PRIMARY KEY NOT NULL,
+  "shop_id" text NOT NULL,
+  "user_id" text,
+  "user_name" text,
+  "action" text NOT NULL,
+  "entity" text,
+  "detail" text,
+  "created_at" timestamptz DEFAULT now() NOT NULL
+);
+CREATE INDEX IF NOT EXISTS "audit_log_shop_idx" ON "audit_log" ("shop_id", "created_at");

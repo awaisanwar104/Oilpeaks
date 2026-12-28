@@ -6,6 +6,8 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { customers, vehicles, invoices, khataPayments } from "@/db/schema";
 import { requireShopId, assertManager } from "@/lib/auth";
+import { recordAudit } from "@/lib/audit";
+import { pkr } from "@/lib/utils";
 
 export type ActionResult = { ok: boolean; error?: string };
 
@@ -297,6 +299,8 @@ export async function recordKhataPayment(
       customerId,
       amount: amt,
     });
+
+    await recordAudit("khata.payment", { detail: `${pkr(amt)} received on khata` });
 
     revalidate();
     return { ok: true };
