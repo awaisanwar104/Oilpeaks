@@ -1,9 +1,13 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import "../globals.css";
+import { eq } from "drizzle-orm";
 import { AppShell } from "@/components/layout/app-shell";
-import { getSession } from "@/lib/auth";
+import { getSession, isSuperAdmin } from "@/lib/auth";
 import { normalizeRole } from "@/lib/roles";
+import { db } from "@/db";
+import { shops } from "@/db/schema";
+import { ShopSuspended } from "@/components/layout/shop-suspended";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -22,12 +26,29 @@ export default async function AppLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   const session = await getSession();
   const role = normalizeRole(session?.role);
+  const admin = await isSuperAdmin();
+
+  // A shop the platform owner suspended is locked out of the whole app.
+  let suspended = false;
+  if (session?.shopId) {
+    try {
+      const [s] = await db.select({ status: shops.status }).from(shops).where(eq(shops.id, session.shopId));
+      suspended = s?.status === "suspended";
+    } catch {
+      /* best-effort: never let this check break the app */
+    }
+  }
+
   return (
     <html lang="en" className={inter.variable}>
       <body className="antialiased">
-        <AppShell userName={session?.name ?? "My Shop"} role={role}>
-          {children}
-        </AppShell>
+        {suspended ? (
+          <ShopSuspended />
+        ) : (
+          <AppShell userName={session?.name ?? "My Shop"} role={role} isAdmin={admin}>
+            {children}
+          </AppShell>
+        )}
       </body>
     </html>
   );

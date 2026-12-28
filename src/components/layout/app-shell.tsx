@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { usePathname } from "next/navigation";
+import { ShieldCheck } from "lucide-react";
 import { Sidebar } from "./sidebar";
 import { Topbar } from "./topbar";
 import { NAV_ITEMS } from "@/lib/nav";
@@ -20,15 +21,18 @@ export function AppShell({
   children,
   userName = "My Shop",
   role = "manager",
+  isAdmin = false,
 }: {
   children: React.ReactNode;
   userName?: string;
   role?: Role;
+  isAdmin?: boolean;
 }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const pathname = usePathname();
   const title = titleFor(pathname);
   const items = NAV_ITEMS.filter((i) => canAccess(role, i.href));
+  if (isAdmin) items.push({ label: "Platform Admin", href: "/admin", icon: ShieldCheck });
 
   return (
     <div className="flex h-dvh overflow-hidden bg-[var(--color-canvas)]">

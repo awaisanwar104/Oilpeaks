@@ -33,5 +33,6 @@ export const config = {
     "/reports/:path*",
     "/activity/:path*",
     "/settings/:path*",
+    "/admin/:path*",
   ],
 };
