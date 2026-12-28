@@ -6,7 +6,9 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { purchases, purchaseItems, products, suppliers } from "@/db/schema";
 import { requireShopId, assertManager } from "@/lib/auth";
+import { recordAudit } from "@/lib/audit";
 import { log } from "@/lib/logger";
+import { pkr } from "@/lib/utils";
 
 export type PurchaseResult = { ok: true; id: string } | { ok: false; error: string };
 
@@ -66,6 +68,8 @@ export async function voidPurchase(purchaseId: string): Promise<{ ok: boolean; e
       .select({
         id: purchases.id,
         supplierId: purchases.supplierId,
+        reference: purchases.reference,
+        total: purchases.total,
         remaining: purchases.remaining,
         voidedAt: purchases.voidedAt,
       })
@@ -102,6 +106,10 @@ export async function voidPurchase(purchaseId: string): Promise<{ ok: boolean; e
       .where(and(eq(purchases.id, purchaseId), eq(purchases.shopId, SHOP_ID)));
 
     revalidate();
+    await recordAudit("purchase.void", {
+      entity: p.reference || "Purchase",
+      detail: `${pkr(Number(p.total))} reversed`,
+    });
     log.info("purchase_voided", { shopId: SHOP_ID, purchaseId });
     return { ok: true };
   } catch (e) {
@@ -201,6 +209,10 @@ export async function createPurchase(input: {
     }
 
     revalidate();
+    await recordAudit("purchase.create", {
+      entity: input.reference?.trim() || "Purchase",
+      detail: `${pkr(total)}${remaining > 0 ? ` · ${pkr(remaining)} owed` : " · paid"}`,
+    });
     log.info("purchase_created", { shopId: SHOP_ID, total, remaining });
     return { ok: true, id: purchaseId };
   } catch (e) {

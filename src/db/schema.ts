@@ -230,6 +230,18 @@ export const khataPayments = pgTable("khata_payments", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index("khata_payments_shop_idx").on(t.shopId, t.customerId)]);
 
+// Append-only activity log: who did which important action, and when.
+export const auditLog = pgTable("audit_log", {
+  id: text("id").primaryKey(),
+  shopId: text("shop_id").notNull().references(() => shops.id),
+  userId: text("user_id"),
+  userName: text("user_name"),
+  action: text("action").notNull(), // e.g. sale.create | sale.void | purchase.void | khata.payment
+  entity: text("entity"), // human reference, e.g. invoice number or supplier name
+  detail: text("detail"), // short human description
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("audit_log_shop_idx").on(t.shopId, t.createdAt)]);
+
 // A car currently occupying a service bay (live tracker on the dashboard).
 export const baySessions = pgTable("bay_sessions", {
   id: text("id").primaryKey(),
@@ -290,3 +302,4 @@ export type Purchase = typeof purchases.$inferSelect;
 export type PurchaseItem = typeof purchaseItems.$inferSelect;
 export type SupplierPayment = typeof supplierPayments.$inferSelect;
 export type KhataPayment = typeof khataPayments.$inferSelect;
+export type AuditEntry = typeof auditLog.$inferSelect;

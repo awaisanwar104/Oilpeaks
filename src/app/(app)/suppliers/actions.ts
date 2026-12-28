@@ -7,6 +7,8 @@ import { db } from "@/db";
 import { desc } from "drizzle-orm";
 import { suppliers, supplierPayments, purchases } from "@/db/schema";
 import { requireShopId, assertManager } from "@/lib/auth";
+import { recordAudit } from "@/lib/audit";
+import { pkr } from "@/lib/utils";
 
 export type ActionResult = { ok: boolean; error?: string };
 
@@ -101,7 +103,7 @@ export async function paySupplier(input: {
     if (amount <= 0) return { ok: false, error: "Enter an amount greater than 0" };
 
     const [s] = await db
-      .select({ id: suppliers.id, payable: suppliers.payableBalance })
+      .select({ id: suppliers.id, name: suppliers.name, payable: suppliers.payableBalance })
       .from(suppliers)
       .where(and(eq(suppliers.id, input.supplierId), eq(suppliers.shopId, SHOP_ID)));
     if (!s) return { ok: false, error: "Supplier not found" };
@@ -122,6 +124,8 @@ export async function paySupplier(input: {
       amount: applied,
       note: input.note?.trim() || null,
     });
+
+    await recordAudit("supplier.payment", { entity: s.name, detail: `${pkr(applied)} paid` });
 
     revalidate();
     return { ok: true };

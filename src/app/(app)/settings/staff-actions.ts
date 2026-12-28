@@ -6,7 +6,8 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { users } from "@/db/schema";
 import { assertManager, hashPassword } from "@/lib/auth";
-import { normalizeRole, type Role } from "@/lib/roles";
+import { recordAudit } from "@/lib/audit";
+import { normalizeRole, ROLE_LABELS, type Role } from "@/lib/roles";
 
 export type StaffRow = {
   id: string;
@@ -80,6 +81,7 @@ export async function createStaff(input: {
       role,
       emailVerified: true, // staff created by the owner sign in straight away
     });
+    await recordAudit("staff.create", { entity: name, detail: `added as ${ROLE_LABELS[role]}` });
     revalidate();
     return { ok: true };
   } catch (e) {
@@ -93,7 +95,7 @@ export async function updateStaffRole(input: { userId: string; role: Role }): Pr
     const role = normalizeRole(input.role);
 
     const [target] = await db
-      .select({ id: users.id, role: users.role })
+      .select({ id: users.id, name: users.name, role: users.role })
       .from(users)
       .where(and(eq(users.id, input.userId), eq(users.shopId, me.shopId)));
     if (!target) return { ok: false, error: "Staff member not found" };
@@ -106,6 +108,7 @@ export async function updateStaffRole(input: { userId: string; role: Role }): Pr
       .update(users)
       .set({ role })
       .where(and(eq(users.id, input.userId), eq(users.shopId, me.shopId)));
+    await recordAudit("staff.role", { entity: target.name, detail: `role set to ${ROLE_LABELS[role]}` });
     revalidate();
     return { ok: true };
   } catch (e) {
@@ -135,7 +138,7 @@ export async function deleteStaff(userId: string): Promise<StaffResult> {
     if (userId === me.userId) return { ok: false, error: "You can't remove your own account." };
 
     const [target] = await db
-      .select({ id: users.id, role: users.role })
+      .select({ id: users.id, name: users.name, role: users.role })
       .from(users)
       .where(and(eq(users.id, userId), eq(users.shopId, me.shopId)));
     if (!target) return { ok: false, error: "Staff member not found" };
@@ -143,6 +146,7 @@ export async function deleteStaff(userId: string): Promise<StaffResult> {
       return { ok: false, error: "The shop needs at least one manager." };
 
     await db.delete(users).where(and(eq(users.id, userId), eq(users.shopId, me.shopId), ne(users.id, me.userId)));
+    await recordAudit("staff.delete", { entity: target.name, detail: "staff account removed" });
     revalidate();
     return { ok: true };
   } catch (e) {

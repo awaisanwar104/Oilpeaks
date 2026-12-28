@@ -11,6 +11,7 @@ import {
   ShoppingCart,
   BellRing,
   Settings,
+  ScrollText,
   type LucideIcon,
 } from "lucide-react";
 
@@ -32,5 +33,6 @@ export const NAV_ITEMS: NavItem[] = [
   { label: "Purchases", href: "/purchases", icon: ShoppingCart },
   { label: "Analytics", href: "/analytics", icon: BarChart3 },
   { label: "Reports & Export", href: "/reports", icon: FileSpreadsheet },
+  { label: "Activity Log", href: "/activity", icon: ScrollText },
   { label: "Settings", href: "/settings", icon: Settings },
 ];
