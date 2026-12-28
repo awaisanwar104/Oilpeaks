@@ -74,6 +74,19 @@ const STATEMENTS: string[] = [
      "created_at" timestamptz DEFAULT now() NOT NULL
    )`,
   `CREATE INDEX IF NOT EXISTS "auth_attempts_bucket_idx" ON "auth_attempts" ("bucket", "created_at")`,
+  // Email verification / password reset: one-time codes + verified flag.
+  `ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "email_verified" boolean NOT NULL DEFAULT false`,
+  `CREATE TABLE IF NOT EXISTS "email_otps" (
+     "id" text PRIMARY KEY NOT NULL,
+     "email" text NOT NULL,
+     "purpose" text NOT NULL,
+     "code_hash" text NOT NULL,
+     "attempts" integer NOT NULL DEFAULT 0,
+     "expires_at" timestamptz NOT NULL,
+     "used_at" timestamptz,
+     "created_at" timestamptz DEFAULT now() NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS "email_otps_lookup_idx" ON "email_otps" ("email", "purpose")`,
   // Backfill categories from each product's legacy "kind".
   `INSERT INTO "categories" ("id", "shop_id", "name", "is_service", "sort_order")
    SELECT DISTINCT 'cat_' || md5(p.shop_id || '|' || p.kind), p.shop_id,
@@ -117,6 +130,8 @@ async function run(): Promise<void> {
     await db.execute(sql`select 1 from "bay_sessions" limit 0`);
     await db.execute(sql`select "client_ref" from "invoices" limit 0`);
     await db.execute(sql`select 1 from "auth_attempts" limit 0`);
+    await db.execute(sql`select "email_verified" from "users" limit 0`);
+    await db.execute(sql`select 1 from "email_otps" limit 0`);
     schemaCurrent = true;
   } catch {
     // Column missing (or table empty of these columns) -> apply the upgrade.

@@ -11,8 +11,15 @@ import { ensureSchema } from "@/db/ensure-schema";
 import { hashPassword, verifyPassword, startSession, endSession } from "@/lib/auth";
 import { rateLimit, clearRateLimit } from "@/lib/rate-limit";
 import { log } from "@/lib/logger";
+import { isEmailConfigured, sendEmail, otpEmail } from "@/lib/email";
+import { createOtp, verifyOtp, type OtpPurpose } from "@/lib/otp";
 
-export type AuthResult = { ok: false; error: string } | void;
+export type AuthResult =
+  | { ok: false; error: string }
+  | { ok: true; needsVerification: true; email: string }
+  | void; // void = success and the action already redirected
+
+export type SimpleResult = { ok: true } | { ok: false; error: string };
 
 const TOO_MANY = "Too many attempts. Please wait a few minutes and try again.";
 
@@ -31,6 +38,13 @@ function dbErrorMessage(e: unknown): string {
   return "Something went wrong. Please try again.";
 }
 
+/** Create and email a fresh OTP for an email+purpose. Best-effort. */
+async function issueOtp(email: string, purpose: OtpPurpose): Promise<void> {
+  const code = await createOtp(email, purpose);
+  const { subject, html, text } = otpEmail(code, purpose);
+  await sendEmail({ to: email, subject, html, text });
+}
+
 export async function signup(input: {
   shop: string;
   email: string;
@@ -41,12 +55,10 @@ export async function signup(input: {
   const password = input.password;
 
   if (!shopName) return { ok: false, error: "Shop name is required" };
-  if (!email || !email.includes("@"))
-    return { ok: false, error: "Enter a valid email" };
+  if (!email || !email.includes("@")) return { ok: false, error: "Enter a valid email" };
   if (!password || password.length < 8)
     return { ok: false, error: "Password must be at least 8 characters" };
 
-  // Throttle account creation per IP: 5 signups / hour.
   const ip = await clientIp();
   const gate = await rateLimit(`signup-ip:${ip}`, 5, 60 * 60);
   if (!gate.ok) {
@@ -54,6 +66,7 @@ export async function signup(input: {
     return { ok: false, error: TOO_MANY };
   }
 
+  const verifyByEmail = isEmailConfigured();
   try {
     await ensureSchema();
     const [existing] = await db
@@ -74,12 +87,19 @@ export async function signup(input: {
       email,
       passwordHash: hashPassword(password),
       role: "manager",
+      // Verified immediately only when we can't actually email a code.
+      emailVerified: !verifyByEmail,
     });
-    // Starter categories are a convenience — never let them block signup.
     try {
       await seedShopDefaults(shopId);
     } catch {
       // ignore: shop can add categories later
+    }
+
+    if (verifyByEmail) {
+      await issueOtp(email, "signup");
+      log.info("signup_pending_verification", { shopId });
+      return { ok: true, needsVerification: true, email };
     }
 
     await startSession({ userId, shopId, name: shopName });
@@ -97,11 +117,8 @@ export async function login(input: {
 }): Promise<AuthResult> {
   const email = input.email.trim().toLowerCase();
   const password = input.password;
-  if (!email || !password)
-    return { ok: false, error: "Enter your email and password" };
+  if (!email || !password) return { ok: false, error: "Enter your email and password" };
 
-  // Throttle password guessing: 6 tries / 15 min per account, plus a wider
-  // per-IP cap to blunt distributed attempts.
   const ip = await clientIp();
   const byAccount = await rateLimit(`login:${email}`, 6, 15 * 60);
   if (!byAccount.ok) {
@@ -114,20 +131,148 @@ export async function login(input: {
     return { ok: false, error: TOO_MANY };
   }
 
+  let verified: { userId: string; shopId: string; name: string } | null = null;
   try {
     await ensureSchema();
     const [user] = await db.select().from(users).where(eq(users.email, email));
     if (!user || !user.passwordHash || !verifyPassword(password, user.passwordHash))
       return { ok: false, error: "Incorrect email or password" };
 
-    // Legit login — clear this account's throttle so it isn't penalised.
+    // Unverified account (email is configured) must verify before signing in.
+    if (!user.emailVerified && isEmailConfigured()) {
+      await issueOtp(email, "signup");
+      return { ok: true, needsVerification: true, email };
+    }
+
     await clearRateLimit(`login:${email}`);
-    await startSession({ userId: user.id, shopId: user.shopId, name: user.name });
-    log.info("login_ok", { shopId: user.shopId });
+    verified = { userId: user.id, shopId: user.shopId, name: user.name };
   } catch (e) {
     log.error("login_failed", e, { email });
     return { ok: false, error: dbErrorMessage(e) };
   }
+  await startSession(verified);
+  log.info("login_ok", { shopId: verified.shopId });
+  redirect("/dashboard");
+}
+
+/** Verify the signup code and sign the user in. */
+export async function verifyEmail(input: {
+  email: string;
+  code: string;
+}): Promise<AuthResult> {
+  const email = input.email.trim().toLowerCase();
+  const ip = await clientIp();
+  const gate = await rateLimit(`verify-ip:${ip}`, 20, 15 * 60);
+  if (!gate.ok) return { ok: false, error: TOO_MANY };
+
+  let session: { userId: string; shopId: string; name: string } | null = null;
+  try {
+    await ensureSchema();
+    const check = await verifyOtp(email, "signup", input.code);
+    if (!check.ok) return { ok: false, error: check.error };
+
+    const [user] = await db.select().from(users).where(eq(users.email, email));
+    if (!user) return { ok: false, error: "Account not found." };
+
+    await db.update(users).set({ emailVerified: true }).where(eq(users.id, user.id));
+    session = { userId: user.id, shopId: user.shopId, name: user.name };
+    log.info("email_verified", { shopId: user.shopId });
+  } catch (e) {
+    log.error("verify_failed", e, { email });
+    return { ok: false, error: dbErrorMessage(e) };
+  }
+  await startSession(session);
+  redirect("/dashboard");
+}
+
+/** Resend a signup or reset code. Always returns ok (no account enumeration). */
+export async function resendCode(input: {
+  email: string;
+  purpose: OtpPurpose;
+}): Promise<SimpleResult> {
+  const email = input.email.trim().toLowerCase();
+  if (!email.includes("@")) return { ok: false, error: "Enter a valid email" };
+  if (!isEmailConfigured())
+    return { ok: false, error: "Email isn't set up yet, so codes can't be sent." };
+
+  const ip = await clientIp();
+  const gate = await rateLimit(`resend:${email}`, 4, 15 * 60);
+  if (!gate.ok) return { ok: false, error: TOO_MANY };
+
+  try {
+    await ensureSchema();
+    // Only actually send if the account exists (for signup) — but never reveal it.
+    const [user] = await db.select({ id: users.id }).from(users).where(eq(users.email, email));
+    if (user) await issueOtp(email, input.purpose);
+  } catch (e) {
+    log.error("resend_failed", e, { email });
+  }
+  return { ok: true };
+}
+
+/** Start password reset: email a code if the account exists. */
+export async function requestPasswordReset(input: {
+  email: string;
+}): Promise<SimpleResult> {
+  const email = input.email.trim().toLowerCase();
+  if (!email.includes("@")) return { ok: false, error: "Enter a valid email" };
+  if (!isEmailConfigured())
+    return {
+      ok: false,
+      error: "Password reset isn't available — email sending isn't set up yet.",
+    };
+
+  const ip = await clientIp();
+  const gate = await rateLimit(`reset-req:${email}`, 4, 15 * 60);
+  const ipGate = await rateLimit(`reset-ip:${ip}`, 15, 60 * 60);
+  if (!gate.ok || !ipGate.ok) return { ok: false, error: TOO_MANY };
+
+  try {
+    await ensureSchema();
+    const [user] = await db.select({ id: users.id }).from(users).where(eq(users.email, email));
+    if (user) await issueOtp(email, "reset");
+  } catch (e) {
+    log.error("reset_request_failed", e, { email });
+  }
+  // Generic: don't reveal whether the email is registered.
+  return { ok: true };
+}
+
+/** Finish password reset: verify the code, set the new password, sign in. */
+export async function resetPassword(input: {
+  email: string;
+  code: string;
+  password: string;
+}): Promise<AuthResult> {
+  const email = input.email.trim().toLowerCase();
+  if (!input.password || input.password.length < 8)
+    return { ok: false, error: "Password must be at least 8 characters" };
+
+  const ip = await clientIp();
+  const gate = await rateLimit(`reset-do-ip:${ip}`, 20, 15 * 60);
+  if (!gate.ok) return { ok: false, error: TOO_MANY };
+
+  let session: { userId: string; shopId: string; name: string } | null = null;
+  try {
+    await ensureSchema();
+    const check = await verifyOtp(email, "reset", input.code);
+    if (!check.ok) return { ok: false, error: check.error };
+
+    const [user] = await db.select().from(users).where(eq(users.email, email));
+    if (!user) return { ok: false, error: "Account not found." };
+
+    await db
+      .update(users)
+      .set({ passwordHash: hashPassword(input.password), emailVerified: true })
+      .where(eq(users.id, user.id));
+    await clearRateLimit(`login:${email}`);
+    session = { userId: user.id, shopId: user.shopId, name: user.name };
+    log.info("password_reset", { shopId: user.shopId });
+  } catch (e) {
+    log.error("reset_failed", e, { email });
+    return { ok: false, error: dbErrorMessage(e) };
+  }
+  await startSession(session);
   redirect("/dashboard");
 }
 

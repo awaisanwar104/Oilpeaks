@@ -1,10 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { signup } from "../auth-actions";
 
 export default function SignupPage() {
+  const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -18,6 +20,10 @@ export default function SignupPage() {
       email: String(fd.get("email") || ""),
       password: String(fd.get("password") || ""),
     });
+    if (res && res.ok && res.needsVerification) {
+      router.push(`/verify-email?email=${encodeURIComponent(res.email)}`);
+      return;
+    }
     if (res && !res.ok) {
       setError(res.error);
       setLoading(false);

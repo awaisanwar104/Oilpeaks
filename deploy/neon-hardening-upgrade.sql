@@ -16,3 +16,20 @@ CREATE TABLE IF NOT EXISTS "auth_attempts" (
 );
 CREATE INDEX IF NOT EXISTS "auth_attempts_bucket_idx"
   ON "auth_attempts" ("bucket", "created_at");
+
+-- Email verification (signup OTP) + password reset codes.
+-- Verification only activates once RESEND_API_KEY is set in Netlify; without it
+-- signups auto-verify and this column/table simply sit unused.
+ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "email_verified" boolean NOT NULL DEFAULT false;
+CREATE TABLE IF NOT EXISTS "email_otps" (
+  "id" text PRIMARY KEY NOT NULL,
+  "email" text NOT NULL,
+  "purpose" text NOT NULL,          -- 'signup' | 'reset'
+  "code_hash" text NOT NULL,        -- sha256 of the 6-digit code
+  "attempts" integer NOT NULL DEFAULT 0,
+  "expires_at" timestamptz NOT NULL,
+  "used_at" timestamptz,
+  "created_at" timestamptz DEFAULT now() NOT NULL
+);
+CREATE INDEX IF NOT EXISTS "email_otps_lookup_idx"
+  ON "email_otps" ("email", "purpose");
