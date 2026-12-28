@@ -451,3 +451,27 @@ export async function getPurchases(limit = 100) {
     .orderBy(desc(purchases.createdAt))
     .limit(limit);
 }
+
+// Every vehicle with its owner, for the service-reminders worklist. Vehicles
+// with a next-service date come first (soonest first); undated ones last.
+export async function getServiceReminders() {
+  const SHOP_ID = await requireShopId();
+  return db
+    .select({
+      vid: vehicles.id,
+      plate: vehicles.plate,
+      make: vehicles.make,
+      model: vehicles.model,
+      oilGrade: vehicles.oilGrade,
+      mileage: vehicles.mileage,
+      lastServiceAt: vehicles.lastServiceAt,
+      nextServiceAt: vehicles.nextServiceAt,
+      cid: customers.id,
+      customer: customers.name,
+      mobile: customers.mobile,
+    })
+    .from(vehicles)
+    .innerJoin(customers, eq(vehicles.customerId, customers.id))
+    .where(eq(customers.shopId, SHOP_ID))
+    .orderBy(asc(vehicles.nextServiceAt), asc(customers.name));
+}
