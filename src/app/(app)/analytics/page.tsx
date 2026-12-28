@@ -1,4 +1,5 @@
 import { connection } from "next/server";
+import { requireManagerPage } from "@/lib/auth";
 import { TrendingUp, Wallet, NotebookPen, PiggyBank, BarChart3 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Stat } from "@/components/ui/stat";
@@ -9,6 +10,7 @@ export const instant = false;
 
 export default async function AnalyticsPage() {
   await connection();
+  await requireManagerPage();
   const a = await getAnalytics();
   const net = a.totalSales - a.totalExpenses;
   const maxRev = Math.max(1, ...a.topProducts.map((p) => p.revenue));

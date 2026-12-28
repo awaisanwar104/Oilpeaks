@@ -8,6 +8,7 @@ import {
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { ensureSchema } from "@/db/ensure-schema";
+import { normalizeRole, isManager, type Role } from "@/lib/roles";
 
 const COOKIE = "oilpeaks_session";
 const MAX_AGE = 60 * 60 * 24 * 30; // 30 days
@@ -49,6 +50,7 @@ export type SessionPayload = {
   userId: string;
   shopId: string;
   name: string;
+  role: Role;
   exp: number;
 };
 
@@ -88,6 +90,8 @@ function verifyToken(token: string | undefined): SessionPayload | null {
       Buffer.from(body.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString(),
     ) as SessionPayload;
     if (!payload.exp || payload.exp * 1000 < Date.now()) return null;
+    // Older tokens predate roles — treat a missing/unknown role as manager.
+    payload.role = normalizeRole(payload.role);
     return payload;
   } catch {
     return null;
@@ -135,4 +139,25 @@ export async function requireSession(): Promise<SessionPayload> {
 
 export async function requireShopId(): Promise<string> {
   return (await requireSession()).shopId;
+}
+
+/** The signed-in user's role (manager by default). */
+export async function getRole(): Promise<Role> {
+  return normalizeRole((await getSession())?.role);
+}
+
+/** For manager-only pages: redirect staff away to the dashboard. */
+export async function requireManagerPage(): Promise<SessionPayload> {
+  const s = await requireSession();
+  if (!isManager(normalizeRole(s.role))) redirect("/dashboard");
+  return s;
+}
+
+/** For manager-only server actions: throws so the action returns a clean error. */
+export async function assertManager(): Promise<SessionPayload> {
+  const s = await requireSession();
+  if (!isManager(normalizeRole(s.role))) {
+    throw new Error("Only a manager can do this.");
+  }
+  return s;
 }

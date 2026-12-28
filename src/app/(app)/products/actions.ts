@@ -5,7 +5,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { products, categories, brands } from "@/db/schema";
-import { requireShopId } from "@/lib/auth";
+import { requireShopId, assertManager } from "@/lib/auth";
 
 export type ProductInput = {
   id?: string;
@@ -99,7 +99,7 @@ export async function adjustStock(
 
 export async function deleteProduct(id: string): Promise<ActionResult> {
   try {
-    const SHOP_ID = await requireShopId();
+    const SHOP_ID = (await assertManager()).shopId;
     await db
       .delete(products)
       .where(and(eq(products.id, id), eq(products.shopId, SHOP_ID)));

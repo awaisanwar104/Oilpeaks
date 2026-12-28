@@ -5,7 +5,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { invoices, invoiceItems, products, customers, vehicles } from "@/db/schema";
-import { requireShopId } from "@/lib/auth";
+import { requireShopId, assertManager } from "@/lib/auth";
 import { log } from "@/lib/logger";
 import { computeInvoice } from "@/lib/money";
 
@@ -252,7 +252,7 @@ export async function createInvoice(
  */
 export async function voidInvoice(invoiceId: string): Promise<{ ok: boolean; error?: string }> {
   try {
-    const SHOP_ID = await requireShopId();
+    const SHOP_ID = (await assertManager()).shopId;
     const [inv] = await db
       .select({
         id: invoices.id,

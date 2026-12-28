@@ -5,7 +5,7 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { customers, vehicles, invoices, khataPayments } from "@/db/schema";
-import { requireShopId } from "@/lib/auth";
+import { requireShopId, assertManager } from "@/lib/auth";
 
 export type ActionResult = { ok: boolean; error?: string };
 
@@ -153,7 +153,7 @@ export async function updateCustomer(input: {
 // their vehicles too.
 export async function deleteCustomer(id: string): Promise<ActionResult> {
   try {
-    const SHOP_ID = await requireShopId();
+    const SHOP_ID = (await assertManager()).shopId;
     if (!(await ownsCustomer(id, SHOP_ID))) return { ok: false, error: "Customer not found" };
 
     const [inv] = await db

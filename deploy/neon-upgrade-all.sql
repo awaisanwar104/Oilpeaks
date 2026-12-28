@@ -160,3 +160,6 @@ CREATE TABLE IF NOT EXISTS "khata_payments" (
   "created_at" timestamptz DEFAULT now() NOT NULL
 );
 CREATE INDEX IF NOT EXISTS "khata_payments_shop_idx" ON "khata_payments" ("shop_id", "customer_id");
+
+-- ── Staff roles ──────────────────────────────────────────────────────────
+ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "role" text NOT NULL DEFAULT 'manager';
