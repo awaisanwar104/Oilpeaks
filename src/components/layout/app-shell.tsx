@@ -22,11 +22,13 @@ export function AppShell({
   userName = "My Shop",
   role = "manager",
   isAdmin = false,
+  subExpired = false,
 }: {
   children: React.ReactNode;
   userName?: string;
   role?: Role;
   isAdmin?: boolean;
+  subExpired?: boolean;
 }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const pathname = usePathname();
@@ -68,6 +70,11 @@ export function AppShell({
       {/* Main column */}
       <div className="flex min-w-0 flex-1 flex-col">
         <Topbar title={title} userName={userName} onMenu={() => setMobileOpen(true)} />
+        {subExpired && (
+          <div className="border-b border-[var(--color-warning)] bg-[var(--color-warning-soft)] px-4 py-2 text-center text-[13px] font-medium text-[var(--color-warning)] sm:px-6">
+            Your Oilpeaks subscription has expired. Please renew to keep using all features.
+          </div>
+        )}
         <main className="flex-1 overflow-y-auto">
           <div className="mx-auto max-w-[1400px] px-4 py-5 sm:px-6 sm:py-6">
             {children}

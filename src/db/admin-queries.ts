@@ -1,8 +1,9 @@
 import "server-only";
-import { sql, desc, eq } from "drizzle-orm";
+import { sql, desc, eq, gte } from "drizzle-orm";
 import { db } from "./index";
-import { shops, users, invoices } from "./schema";
+import { shops, users, invoices, shopPayments } from "./schema";
 import { requireSuperAdmin } from "@/lib/auth";
+import { effectiveSubStatus, type SubStatus } from "@/lib/subscription";
 
 export type AdminShopRow = {
   id: string;
@@ -11,6 +12,7 @@ export type AdminShopRow = {
   status: string;
   plan: string;
   subStatus: string;
+  subEffective: SubStatus; // auto-expired when the date has passed
   subUntil: Date | null;
   users: number;
   sales: number;
@@ -21,17 +23,24 @@ export type AdminShopRow = {
 /** Platform-wide snapshot for the admin overview. */
 export async function getAdminOverview() {
   await requireSuperAdmin();
-  const [shopRows, userCount, byStatus, byPlan] = await Promise.all([
+  const monthStart = new Date();
+  monthStart.setDate(1);
+  monthStart.setHours(0, 0, 0, 0);
+
+  const [shopRows, userCount, byStatus, byPlan, revAll, revMonth] = await Promise.all([
     db.select({ n: sql<number>`count(*)` }).from(shops).then((r) => Number(r[0]?.n ?? 0)),
     db.select({ n: sql<number>`count(*)` }).from(users).then((r) => Number(r[0]?.n ?? 0)),
+    db.select({ status: shops.status, n: sql<number>`count(*)` }).from(shops).groupBy(shops.status),
+    db.select({ plan: shops.plan, n: sql<number>`count(*)` }).from(shops).groupBy(shops.plan),
     db
-      .select({ status: shops.status, n: sql<number>`count(*)` })
-      .from(shops)
-      .groupBy(shops.status),
+      .select({ total: sql<number>`coalesce(sum(${shopPayments.amount}),0)` })
+      .from(shopPayments)
+      .then((r) => Number(r[0]?.total ?? 0)),
     db
-      .select({ plan: shops.plan, n: sql<number>`count(*)` })
-      .from(shops)
-      .groupBy(shops.plan),
+      .select({ total: sql<number>`coalesce(sum(${shopPayments.amount}),0)` })
+      .from(shopPayments)
+      .where(gte(shopPayments.paidAt, monthStart))
+      .then((r) => Number(r[0]?.total ?? 0)),
   ]);
 
   const statusMap = Object.fromEntries(byStatus.map((r) => [r.status, Number(r.n)]));
@@ -41,6 +50,8 @@ export async function getAdminOverview() {
     active: statusMap["active"] ?? 0,
     suspended: statusMap["suspended"] ?? 0,
     byPlan: byPlan.map((r) => ({ plan: r.plan, count: Number(r.n) })),
+    revenueAll: revAll,
+    revenueMonth: revMonth,
   };
 }
 
@@ -79,6 +90,7 @@ export async function getAdminShops(): Promise<AdminShopRow[]> {
     status: s.status,
     plan: s.plan,
     subStatus: s.subStatus,
+    subEffective: effectiveSubStatus(s.subStatus, s.subUntil),
     subUntil: s.subUntil,
     users: userCountByShop.get(s.id) ?? 0,
     sales: invByShop.get(s.id)?.n ?? 0,
@@ -91,4 +103,57 @@ export async function getAdminShops(): Promise<AdminShopRow[]> {
 export async function emailExists(email: string): Promise<boolean> {
   const [u] = await db.select({ id: users.id }).from(users).where(eq(users.email, email.trim().toLowerCase()));
   return !!u;
+}
+
+export type ShopPaymentRow = {
+  id: string;
+  amount: number;
+  method: string;
+  note: string | null;
+  periodEnd: Date | null;
+  paidAt: Date;
+  recordedBy: string | null;
+};
+
+/** Payment history for one shop, newest first, plus the total paid. */
+export async function getShopPayments(shopId: string): Promise<{ payments: ShopPaymentRow[]; total: number }> {
+  await requireSuperAdmin();
+  const rows = await db
+    .select()
+    .from(shopPayments)
+    .where(eq(shopPayments.shopId, shopId))
+    .orderBy(desc(shopPayments.paidAt));
+  return {
+    payments: rows.map((r) => ({
+      id: r.id,
+      amount: r.amount,
+      method: r.method,
+      note: r.note,
+      periodEnd: r.periodEnd,
+      paidAt: r.paidAt,
+      recordedBy: r.recordedBy,
+    })),
+    total: rows.reduce((s, r) => s + r.amount, 0),
+  };
+}
+
+/** Recent payments across all shops (platform payments feed). */
+export async function getRecentPayments(limit = 100) {
+  await requireSuperAdmin();
+  return db
+    .select({
+      id: shopPayments.id,
+      shopId: shopPayments.shopId,
+      shopName: shops.name,
+      amount: shopPayments.amount,
+      method: shopPayments.method,
+      note: shopPayments.note,
+      periodEnd: shopPayments.periodEnd,
+      paidAt: shopPayments.paidAt,
+      recordedBy: shopPayments.recordedBy,
+    })
+    .from(shopPayments)
+    .leftJoin(shops, eq(shopPayments.shopId, shops.id))
+    .orderBy(desc(shopPayments.paidAt))
+    .limit(Math.min(Math.max(limit, 1), 500));
 }

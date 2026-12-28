@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import Link from "next/link";
 import "../globals.css";
-import { ShieldCheck, LayoutDashboard, Store, ArrowLeft } from "lucide-react";
+import { ShieldCheck, LayoutDashboard, Store, Wallet, ArrowLeft } from "lucide-react";
 import { requireSuperAdmin } from "@/lib/auth";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
@@ -30,6 +30,9 @@ export default async function AdminLayout({ children }: Readonly<{ children: Rea
                 </Link>
                 <Link href="/admin/shops" className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 hover:bg-white/10">
                   <Store className="size-4" /> <span className="hidden sm:inline">Shops</span>
+                </Link>
+                <Link href="/admin/payments" className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 hover:bg-white/10">
+                  <Wallet className="size-4" /> <span className="hidden sm:inline">Payments</span>
                 </Link>
                 <Link
                   href="/dashboard"

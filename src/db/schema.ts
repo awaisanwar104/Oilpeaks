@@ -235,6 +235,19 @@ export const khataPayments = pgTable("khata_payments", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index("khata_payments_shop_idx").on(t.shopId, t.customerId)]);
 
+// A subscription payment a shop made to the platform (super-admin ledger).
+export const shopPayments = pgTable("shop_payments", {
+  id: text("id").primaryKey(),
+  shopId: text("shop_id").notNull().references(() => shops.id),
+  amount: doublePrecision("amount").notNull(),
+  method: text("method").notNull().default("cash"), // cash | bank | jazzcash | easypaisa | other
+  note: text("note"),
+  periodEnd: timestamp("period_end", { withTimezone: true }), // subscription extended through
+  paidAt: timestamp("paid_at", { withTimezone: true }).notNull().defaultNow(),
+  recordedBy: text("recorded_by"), // admin who logged it
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("shop_payments_shop_idx").on(t.shopId, t.paidAt)]);
+
 // Append-only activity log: who did which important action, and when.
 export const auditLog = pgTable("audit_log", {
   id: text("id").primaryKey(),
@@ -307,4 +320,5 @@ export type Purchase = typeof purchases.$inferSelect;
 export type PurchaseItem = typeof purchaseItems.$inferSelect;
 export type SupplierPayment = typeof supplierPayments.$inferSelect;
 export type KhataPayment = typeof khataPayments.$inferSelect;
+export type ShopPayment = typeof shopPayments.$inferSelect;
 export type AuditEntry = typeof auditLog.$inferSelect;
