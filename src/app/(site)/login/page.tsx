@@ -1,10 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { login } from "../auth-actions";
 
 export default function LoginPage() {
+  const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -17,7 +19,11 @@ export default function LoginPage() {
       email: String(fd.get("email") || ""),
       password: String(fd.get("password") || ""),
     });
-    // On success the action redirects; only errors return here.
+    // On success the action redirects; a pending verification returns a flag.
+    if (res && res.ok && res.needsVerification) {
+      router.push(`/verify-email?email=${encodeURIComponent(res.email)}`);
+      return;
+    }
     if (res && !res.ok) {
       setError(res.error);
       setLoading(false);
@@ -95,6 +101,12 @@ export default function LoginPage() {
                 placeholder="••••••••"
                 className="w-full rounded border border-light-outline-variant bg-light-surface-container-lowest px-gutter-md py-2.5 font-body text-body-md text-light-on-surface placeholder:text-light-outline focus:outline-none focus:ring-2 focus:ring-light-primary"
               />
+              <Link
+                href="/forgot-password"
+                className="self-end mt-1 font-label text-label-sm text-light-primary hover:text-light-primary-container"
+              >
+                Forgot password?
+              </Link>
             </div>
 
             <button

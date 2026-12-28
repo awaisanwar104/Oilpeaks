@@ -38,6 +38,7 @@ export const users = pgTable("users", {
   name: text("name").notNull(),
   email: text("email").unique(),
   passwordHash: text("password_hash"),
+  emailVerified: boolean("email_verified").notNull().default(false),
   role: text("role").notNull().default("manager"), // manager | cashier | mechanic
 });
 
@@ -195,6 +196,20 @@ export const baySessions = pgTable("bay_sessions", {
     .defaultNow(),
 }, (t) => [index("bay_sessions_shop_idx").on(t.shopId)]);
 
+// One-time codes emailed for signup verification and password reset. We store
+// only the SHA-256 of the 6-digit code; it is single-use (used_at), short-lived
+// (expires_at), and attempt-capped.
+export const emailOtps = pgTable("email_otps", {
+  id: text("id").primaryKey(),
+  email: text("email").notNull(),
+  purpose: text("purpose").notNull(), // "signup" | "reset"
+  codeHash: text("code_hash").notNull(),
+  attempts: integer("attempts").notNull().default(0),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  usedAt: timestamp("used_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("email_otps_lookup_idx").on(t.email, t.purpose)]);
+
 // One row per auth attempt (login/signup), used for rate limiting. Keyed by a
 // bucket like "login:user@x" or "ip:1.2.3.4"; old rows are pruned on write.
 export const authAttempts = pgTable("auth_attempts", {
@@ -221,3 +236,4 @@ export type Invoice = typeof invoices.$inferSelect;
 export type InvoiceItem = typeof invoiceItems.$inferSelect;
 export type Expense = typeof expenses.$inferSelect;
 export type AuthAttempt = typeof authAttempts.$inferSelect;
+export type EmailOtp = typeof emailOtps.$inferSelect;
