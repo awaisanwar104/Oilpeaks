@@ -176,3 +176,9 @@ CREATE TABLE IF NOT EXISTS "audit_log" (
   "created_at" timestamptz DEFAULT now() NOT NULL
 );
 CREATE INDEX IF NOT EXISTS "audit_log_shop_idx" ON "audit_log" ("shop_id", "created_at");
+
+-- ── Platform / subscription fields (super-admin) ──────────────────────────
+ALTER TABLE "shops" ADD COLUMN IF NOT EXISTS "status" text NOT NULL DEFAULT 'active';
+ALTER TABLE "shops" ADD COLUMN IF NOT EXISTS "plan" text NOT NULL DEFAULT 'free';
+ALTER TABLE "shops" ADD COLUMN IF NOT EXISTS "sub_status" text NOT NULL DEFAULT 'trial';
+ALTER TABLE "shops" ADD COLUMN IF NOT EXISTS "sub_until" timestamptz;

@@ -136,6 +136,11 @@ const STATEMENTS: string[] = [
   `CREATE INDEX IF NOT EXISTS "khata_payments_shop_idx" ON "khata_payments" ("shop_id", "customer_id")`,
   // Staff roles (manager | cashier | mechanic) — older DBs may predate it.
   `ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "role" text NOT NULL DEFAULT 'manager'`,
+  // Platform / subscription fields on shops (super-admin managed).
+  `ALTER TABLE "shops" ADD COLUMN IF NOT EXISTS "status" text NOT NULL DEFAULT 'active'`,
+  `ALTER TABLE "shops" ADD COLUMN IF NOT EXISTS "plan" text NOT NULL DEFAULT 'free'`,
+  `ALTER TABLE "shops" ADD COLUMN IF NOT EXISTS "sub_status" text NOT NULL DEFAULT 'trial'`,
+  `ALTER TABLE "shops" ADD COLUMN IF NOT EXISTS "sub_until" timestamptz`,
   // Activity log — who did which important action.
   `CREATE TABLE IF NOT EXISTS "audit_log" (
      "id" text PRIMARY KEY NOT NULL,
@@ -200,6 +205,7 @@ async function run(): Promise<void> {
     await db.execute(sql`select "voided_at" from "purchases" limit 0`);
     await db.execute(sql`select 1 from "khata_payments" limit 0`);
     await db.execute(sql`select "role" from "users" limit 0`);
+    await db.execute(sql`select "status", "sub_status" from "shops" limit 0`);
     await db.execute(sql`select 1 from "audit_log" limit 0`);
     schemaCurrent = true;
   } catch {

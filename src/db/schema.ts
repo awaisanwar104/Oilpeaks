@@ -25,6 +25,11 @@ export const shops = pgTable("shops", {
   logoUrl: text("logo_url"),
   bayCount: integer("bay_count").notNull().default(3),
   messagingCredits: doublePrecision("messaging_credits").notNull().default(0),
+  // Platform fields, managed by the super-admin (not the shop):
+  status: text("status").notNull().default("active"), // active | suspended
+  plan: text("plan").notNull().default("free"), // free | basic | pro | …
+  subStatus: text("sub_status").notNull().default("trial"), // trial | active | expired
+  subUntil: timestamp("sub_until", { withTimezone: true }), // paid/trial valid through
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),

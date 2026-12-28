@@ -7,6 +7,9 @@ import {
 } from "crypto";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { eq } from "drizzle-orm";
+import { db } from "@/db";
+import { users } from "@/db/schema";
 import { ensureSchema } from "@/db/ensure-schema";
 import { normalizeRole, isManager, type Role } from "@/lib/roles";
 
@@ -159,5 +162,48 @@ export async function assertManager(): Promise<SessionPayload> {
   if (!isManager(normalizeRole(s.role))) {
     throw new Error("Only a manager can do this.");
   }
+  return s;
+}
+
+/* ---------------- platform super-admin (the owner of Oilpeaks) ---------------- */
+
+// Comma-separated allowlist of emails set in the environment (Netlify). A
+// super-admin is NOT a shop role — it's whoever runs the whole platform. The
+// allowlist lives outside the database so nobody can self-promote in the app.
+function superAdminEmails(): string[] {
+  return (process.env.SUPER_ADMIN_EMAILS || "")
+    .split(",")
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+}
+
+/** True if the signed-in user's email is in SUPER_ADMIN_EMAILS. */
+export async function isSuperAdmin(): Promise<boolean> {
+  const s = await getSession();
+  if (!s) return false;
+  const allow = superAdminEmails();
+  if (allow.length === 0) return false;
+  const [u] = await db.select({ email: users.email }).from(users).where(eq(users.id, s.userId));
+  const email = u?.email?.trim().toLowerCase();
+  return !!email && allow.includes(email);
+}
+
+/** Gate for /admin pages: redirect anyone who isn't the platform owner. */
+export async function requireSuperAdmin(): Promise<SessionPayload> {
+  const s = await getSession();
+  if (!s) redirect("/login");
+  try {
+    await ensureSchema();
+  } catch {
+    /* best-effort */
+  }
+  if (!(await isSuperAdmin())) redirect("/dashboard");
+  return s;
+}
+
+/** Throws for super-admin-only server actions. */
+export async function assertSuperAdmin(): Promise<SessionPayload> {
+  const s = await getSession();
+  if (!s || !(await isSuperAdmin())) throw new Error("Not authorized.");
   return s;
 }
