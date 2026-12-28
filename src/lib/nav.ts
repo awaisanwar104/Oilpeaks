@@ -8,6 +8,7 @@ import {
   BarChart3,
   Truck,
   ShoppingCart,
+  BellRing,
   Settings,
   type LucideIcon,
 } from "lucide-react";
@@ -23,6 +24,7 @@ export const NAV_ITEMS: NavItem[] = [
   { label: "Quick POS", href: "/pos", icon: Zap },
   { label: "Products & Stock", href: "/products", icon: Package },
   { label: "Vehicles & Khata", href: "/vehicles", icon: Car },
+  { label: "Service Reminders", href: "/reminders", icon: BellRing },
   { label: "Incomes", href: "/incomes", icon: TrendingUp },
   { label: "Expenses", href: "/expenses", icon: Receipt },
   { label: "Suppliers", href: "/suppliers", icon: Truck },
