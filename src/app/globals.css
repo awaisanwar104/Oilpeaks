@@ -154,6 +154,20 @@ nav a {
   to   { opacity: 1; transform: none; }
 }
 
+/* Per-navigation page entrance (via app template.tsx). Opacity-only: a
+   transform here would reparent position:fixed children (e.g. the POS cart
+   bar) for the animation's duration. */
+@keyframes page-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+.page-in {
+  animation: page-in 0.18s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .page-in { animation: none !important; }
+}
+
 /* New list rows slide/fade in */
 @keyframes fade-in-up {
   from { opacity: 0; transform: translateY(4px); }
