@@ -148,6 +148,12 @@ nav a {
   animation: backdrop-in 0.2s ease-out;
 }
 
+/* Centered dialog entrance (desktop) */
+@keyframes dialog-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  to   { opacity: 1; transform: none; }
+}
+
 /* New list rows slide/fade in */
 @keyframes fade-in-up {
   from { opacity: 0; transform: translateY(4px); }
@@ -159,6 +165,7 @@ nav a {
 
 @media (prefers-reduced-motion: reduce) {
   .pos-added, .pop-bump, .fade-in-up, .sheet-up, .backdrop-in { animation: none !important; }
+  [class*="sheet-up"], [class*="dialog-in"] { animation: none !important; }
 }
 
 /* Skeleton shimmer for loading states */
