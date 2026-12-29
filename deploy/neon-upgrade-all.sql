@@ -208,3 +208,6 @@ CREATE TABLE IF NOT EXISTS "announcements" (
   "created_at" timestamptz DEFAULT now() NOT NULL
 );
 CREATE INDEX IF NOT EXISTS "announcements_active_idx" ON "announcements" ("active", "created_at");
+
+-- ── Cost snapshot on invoice items (exact historical profit) ──────────────
+ALTER TABLE "invoice_items" ADD COLUMN IF NOT EXISTS "unit_cost" double precision NOT NULL DEFAULT 0;

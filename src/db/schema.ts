@@ -156,6 +156,9 @@ export const invoiceItems = pgTable("invoice_items", {
   price: doublePrecision("price").notNull(),
   quantity: integer("quantity").notNull(),
   amount: doublePrecision("amount").notNull(),
+  // The product's cost at the moment of sale, so historical profit stays exact
+  // even if the product's cost price changes later. 0 for services / old rows.
+  unitCost: doublePrecision("unit_cost").notNull().default(0),
 }, (t) => [
   index("invoice_items_invoice_idx").on(t.invoiceId),
   index("invoice_items_product_idx").on(t.productId),

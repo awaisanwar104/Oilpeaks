@@ -130,6 +130,7 @@ export async function createInvoice(
         name: products.name,
         stock: products.stock,
         isService: products.isService,
+        cost: products.cost,
       })
       .from(products)
       .where(and(eq(products.shopId, SHOP_ID), inArray(products.id, ids)));
@@ -212,6 +213,8 @@ export async function createInvoice(
         price: it.price,
         quantity: it.quantity,
         amount: it.price * it.quantity,
+        // Snapshot the product's current cost for exact historical profit.
+        unitCost: stockById.get(it.productId)?.cost ?? 0,
       });
       // decrement stock for physical products, never below zero
       await db
