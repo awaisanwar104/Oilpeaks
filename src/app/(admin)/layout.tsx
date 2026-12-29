@@ -1,16 +1,20 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import Link from "next/link";
 import "../globals.css";
 import { ShieldCheck, LayoutDashboard, Store, Wallet, Megaphone, ArrowLeft } from "lucide-react";
 import { requireSuperAdmin } from "@/lib/auth";
+import { pwaMetadata, pwaViewport } from "@/lib/pwa-metadata";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
 
 export const metadata: Metadata = {
+  ...pwaMetadata,
   title: "Oilpeaks — Platform Admin",
   description: "Oilpeaks platform administration.",
 };
+
+export const viewport: Viewport = pwaViewport;
 
 export default async function AdminLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   await requireSuperAdmin();
