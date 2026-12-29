@@ -85,6 +85,8 @@ export function PosTerminal({
   const [cat, setCat] = useState<string>("all");
   const [search, setSearch] = useState("");
   const [cart, setCart] = useState<Line[]>([]);
+  // Mobile: the cart lives in a bottom sheet instead of a side column.
+  const [cartOpen, setCartOpen] = useState(false);
   // Transient "just added" marker so the tapped product + its cart line flash.
   const [flash, setFlash] = useState<{ id: string; key: number } | null>(null);
   const flashSeq = useRef(0);
@@ -276,8 +278,219 @@ export function PosTerminal({
     } else setError(res.error ?? "Could not save invoice");
   }
 
+  // The invoice/cart body — rendered in the desktop side column AND the mobile
+  // bottom sheet, so both stay in sync.
+  const renderCart = () => (
+    <>
+      <div className="flex items-center justify-between border-b border-[var(--color-line)] px-5 py-4">
+        <h3 className="flex items-center gap-2 text-[15px] font-semibold tracking-tight text-[var(--color-ink)]">
+          Invoice
+          {itemCount > 0 && (
+            <span
+              key={flash?.key ?? 0}
+              className="pop-bump grid min-w-5 place-items-center rounded-full bg-[var(--color-brand-600)] px-1.5 text-[11px] font-semibold text-white tnum"
+            >
+              {itemCount}
+            </span>
+          )}
+        </h3>
+        {cart.length > 0 && (
+          <button
+            onClick={() => setCart([])}
+            className="text-xs font-medium text-[var(--color-ink-faint)] hover:text-[var(--color-danger)]"
+          >
+            Clear items
+          </button>
+        )}
+      </div>
+
+      {/* items */}
+      <div className="min-h-0 flex-1 overflow-y-auto px-5 py-3">
+        {cart.length === 0 ? (
+          <div className="grid place-items-center py-12 text-center">
+            <NotebookPen className="size-7 text-[var(--color-ink-faint)]" />
+            <p className="mt-2 text-sm text-[var(--color-ink-soft)]">
+              Tap products &amp; services to add them
+            </p>
+          </div>
+        ) : (
+          <ul className="space-y-2.5">
+            {cart.map((l) => {
+              const isFlash = flash?.id === l.item.id;
+              return (
+              <li
+                key={l.item.id + (isFlash ? `:${flash!.key}` : "")}
+                className={cn(
+                  "-mx-1 flex items-center gap-3 rounded-lg px-1 py-0.5",
+                  isFlash && "pos-added",
+                )}
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-[13px] font-medium text-[var(--color-ink)]">
+                    {l.item.name}
+                  </div>
+                  <div className="text-xs tnum text-[var(--color-ink-faint)]">
+                    {pkr(l.item.price)} each
+                  </div>
+                </div>
+                <div className="flex items-center gap-1 rounded-lg border border-[var(--color-line)] p-0.5">
+                  <button
+                    onClick={() => setQty(l.item.id, -1)}
+                    className="grid size-7 place-items-center rounded-md text-[var(--color-ink-soft)] hover:bg-[#f1f3f6] active:scale-90"
+                  >
+                    <Minus className="size-3.5" />
+                  </button>
+                  <span className="w-6 text-center text-[13px] font-semibold tnum">
+                    {l.qty}
+                  </span>
+                  <button
+                    onClick={() => setQty(l.item.id, 1)}
+                    className="grid size-7 place-items-center rounded-md text-[var(--color-ink-soft)] hover:bg-[#f1f3f6] active:scale-90"
+                  >
+                    <Plus className="size-3.5" />
+                  </button>
+                </div>
+                <div className="w-20 text-right text-[13px] font-semibold tnum text-[var(--color-ink)]">
+                  {num(l.item.price * l.qty)}
+                </div>
+                <button
+                  onClick={() => remove(l.item.id)}
+                  className="grid size-7 place-items-center rounded-md text-[var(--color-ink-faint)] hover:bg-[var(--color-danger-soft)] hover:text-[var(--color-danger)] active:scale-90"
+                >
+                  <Trash2 className="size-3.5" />
+                </button>
+              </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+
+      {/* totals + payment */}
+      <div className="border-t border-[var(--color-line)] px-5 py-4">
+        <div className="flex items-center justify-between text-sm">
+          <span className="text-[var(--color-ink-soft)]">Subtotal</span>
+          <span className="font-medium tnum text-[var(--color-ink)]">
+            {pkr(subtotal)}
+          </span>
+        </div>
+        <div className="mt-2 flex items-center justify-between text-sm">
+          <span className="text-[var(--color-ink-soft)]">Discount</span>
+          <div className="flex items-center gap-1">
+            <span className="text-xs text-[var(--color-ink-faint)]">PKR</span>
+            <input
+              type="number"
+              min={0}
+              value={discount || ""}
+              onChange={(e) => setDiscount(Number(e.target.value) || 0)}
+              placeholder="0"
+              className="h-9 w-20 rounded-lg border border-[var(--color-line)] bg-[#fafbfc] px-2 text-right text-sm tnum outline-none focus:border-[var(--color-brand-300)] focus:bg-white"
+            />
+          </div>
+        </div>
+        <div className="mt-3 flex items-center justify-between border-t border-dashed border-[var(--color-line)] pt-3">
+          <span className="text-sm font-semibold text-[var(--color-ink)]">
+            Total
+          </span>
+          <span className="text-xl font-semibold tnum text-[var(--color-ink)]">
+            {pkr(total)}
+          </span>
+        </div>
+
+        {/* payment toggle */}
+        <div className="mt-4 grid grid-cols-2 gap-2">
+          <button
+            onClick={() => setPayment("cash")}
+            className={cn(
+              "flex items-center justify-center gap-2 rounded-xl border py-2.5 text-sm font-medium transition-colors active:scale-[0.98]",
+              payment === "cash"
+                ? "border-[var(--color-brand-300)] bg-[var(--color-brand-50)] text-[var(--color-brand-700)]"
+                : "border-[var(--color-line)] text-[var(--color-ink-soft)] hover:bg-[#fafbfc]",
+            )}
+          >
+            <Wallet className="size-4" /> Cash
+          </button>
+          <button
+            onClick={() => setPayment("khata")}
+            className={cn(
+              "flex items-center justify-center gap-2 rounded-xl border py-2.5 text-sm font-medium transition-colors active:scale-[0.98]",
+              payment === "khata"
+                ? "border-[var(--color-warning)]/40 bg-[var(--color-warning-soft)] text-[var(--color-warning)]"
+                : "border-[var(--color-line)] text-[var(--color-ink-soft)] hover:bg-[#fafbfc]",
+            )}
+          >
+            <NotebookPen className="size-4" /> Khata
+          </button>
+        </div>
+
+        {payment === "khata" && (
+          <div className="mt-3 space-y-2 rounded-xl bg-[var(--color-warning-soft)]/60 p-3">
+            {customer ? (
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-[var(--color-ink-soft)]">Khata account</span>
+                <span className="font-medium text-[var(--color-ink)]">{customer.name}</span>
+              </div>
+            ) : (
+              <div className="flex items-center justify-between gap-2 rounded-lg bg-white/70 px-2.5 py-2 text-xs">
+                <span className="text-[var(--color-danger)]">Pick a customer for this credit</span>
+                <button
+                  onClick={() => { setError(null); setAddingCustomer(true); }}
+                  className="inline-flex items-center gap-1 font-semibold text-[var(--color-brand-600)] hover:text-[var(--color-brand-700)]"
+                >
+                  <UserPlus className="size-3.5" /> Add / select
+                </button>
+              </div>
+            )}
+            <div className="flex items-center justify-between text-sm">
+              <span className="text-[var(--color-ink-soft)]">Received now</span>
+              <div className="flex items-center gap-1">
+                <span className="text-xs text-[var(--color-ink-faint)]">
+                  PKR
+                </span>
+                <input
+                  type="number"
+                  min={0}
+                  value={received}
+                  onChange={(e) =>
+                    setReceived(
+                      e.target.value === "" ? "" : Number(e.target.value),
+                    )
+                  }
+                  placeholder="0"
+                  className="h-9 w-24 rounded-lg border border-[var(--color-line)] bg-white px-2 text-right text-sm tnum outline-none focus:border-[var(--color-brand-300)]"
+                />
+              </div>
+            </div>
+            <div className="flex items-center justify-between text-sm">
+              <span className="text-[var(--color-ink-soft)]">
+                Goes to Khata
+              </span>
+              <span className="font-semibold tnum text-[var(--color-warning)]">
+                {pkr(remaining)}
+              </span>
+            </div>
+          </div>
+        )}
+
+        <Button
+          onClick={complete}
+          disabled={cart.length === 0 || saving}
+          className="mt-4 w-full"
+        >
+          <Check className="size-4" />
+          {saving ? "Saving…" : "Complete sale"}
+        </Button>
+        {error && (
+          <p className="mt-2 text-center text-xs text-[var(--color-danger)]">
+            {error}
+          </p>
+        )}
+      </div>
+    </>
+  );
+
   return (
-    <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+    <div className="grid grid-cols-1 gap-5 pb-20 lg:grid-cols-3 lg:pb-0">
       {/* LEFT: customer + catalog */}
       <div className="space-y-5 lg:col-span-2">
         {/* Customer & vehicle */}
@@ -462,215 +675,54 @@ export function PosTerminal({
         </Card>
       </div>
 
-      {/* RIGHT: cart / invoice */}
-      <div className="lg:sticky lg:top-6 lg:self-start">
-        <Card className="flex flex-col lg:max-h-[calc(100dvh-7rem)]">
-          <div className="flex items-center justify-between border-b border-[var(--color-line)] px-5 py-4">
-            <h3 className="flex items-center gap-2 text-[15px] font-semibold tracking-tight text-[var(--color-ink)]">
-              Invoice
-              {itemCount > 0 && (
-                <span
-                  key={flash?.key ?? 0}
-                  className="pop-bump grid min-w-5 place-items-center rounded-full bg-[var(--color-brand-600)] px-1.5 text-[11px] font-semibold text-white tnum"
-                >
-                  {itemCount}
-                </span>
-              )}
-            </h3>
-            {cart.length > 0 && (
-              <button
-                onClick={() => setCart([])}
-                className="text-xs font-medium text-[var(--color-ink-faint)] hover:text-[var(--color-danger)]"
-              >
-                Clear items
-              </button>
-            )}
-          </div>
-
-          {/* items */}
-          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-3">
-            {cart.length === 0 ? (
-              <div className="grid place-items-center py-12 text-center">
-                <NotebookPen className="size-7 text-[var(--color-ink-faint)]" />
-                <p className="mt-2 text-sm text-[var(--color-ink-soft)]">
-                  Tap products &amp; services to add them
-                </p>
-              </div>
-            ) : (
-              <ul className="space-y-2.5">
-                {cart.map((l) => {
-                  const isFlash = flash?.id === l.item.id;
-                  return (
-                  <li
-                    key={l.item.id + (isFlash ? `:${flash!.key}` : "")}
-                    className={cn(
-                      "-mx-1 flex items-center gap-3 rounded-lg px-1 py-0.5",
-                      isFlash && "pos-added",
-                    )}
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate text-[13px] font-medium text-[var(--color-ink)]">
-                        {l.item.name}
-                      </div>
-                      <div className="text-xs tnum text-[var(--color-ink-faint)]">
-                        {pkr(l.item.price)} each
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-1 rounded-lg border border-[var(--color-line)] p-0.5">
-                      <button
-                        onClick={() => setQty(l.item.id, -1)}
-                        className="grid size-6 place-items-center rounded-md text-[var(--color-ink-soft)] hover:bg-[#f1f3f6]"
-                      >
-                        <Minus className="size-3.5" />
-                      </button>
-                      <span className="w-6 text-center text-[13px] font-semibold tnum">
-                        {l.qty}
-                      </span>
-                      <button
-                        onClick={() => setQty(l.item.id, 1)}
-                        className="grid size-6 place-items-center rounded-md text-[var(--color-ink-soft)] hover:bg-[#f1f3f6]"
-                      >
-                        <Plus className="size-3.5" />
-                      </button>
-                    </div>
-                    <div className="w-20 text-right text-[13px] font-semibold tnum text-[var(--color-ink)]">
-                      {num(l.item.price * l.qty)}
-                    </div>
-                    <button
-                      onClick={() => remove(l.item.id)}
-                      className="grid size-7 place-items-center rounded-md text-[var(--color-ink-faint)] hover:bg-[var(--color-danger-soft)] hover:text-[var(--color-danger)]"
-                    >
-                      <Trash2 className="size-3.5" />
-                    </button>
-                  </li>
-                  );
-                })}
-              </ul>
-            )}
-          </div>
-
-          {/* totals + payment */}
-          <div className="border-t border-[var(--color-line)] px-5 py-4">
-            <div className="flex items-center justify-between text-sm">
-              <span className="text-[var(--color-ink-soft)]">Subtotal</span>
-              <span className="font-medium tnum text-[var(--color-ink)]">
-                {pkr(subtotal)}
-              </span>
-            </div>
-            <div className="mt-2 flex items-center justify-between text-sm">
-              <span className="text-[var(--color-ink-soft)]">Discount</span>
-              <div className="flex items-center gap-1">
-                <span className="text-xs text-[var(--color-ink-faint)]">PKR</span>
-                <input
-                  type="number"
-                  min={0}
-                  value={discount || ""}
-                  onChange={(e) => setDiscount(Number(e.target.value) || 0)}
-                  placeholder="0"
-                  className="h-8 w-20 rounded-lg border border-[var(--color-line)] bg-[#fafbfc] px-2 text-right text-sm tnum outline-none focus:border-[var(--color-brand-300)] focus:bg-white"
-                />
-              </div>
-            </div>
-            <div className="mt-3 flex items-center justify-between border-t border-dashed border-[var(--color-line)] pt-3">
-              <span className="text-sm font-semibold text-[var(--color-ink)]">
-                Total
-              </span>
-              <span className="text-xl font-semibold tnum text-[var(--color-ink)]">
-                {pkr(total)}
-              </span>
-            </div>
-
-            {/* payment toggle */}
-            <div className="mt-4 grid grid-cols-2 gap-2">
-              <button
-                onClick={() => setPayment("cash")}
-                className={cn(
-                  "flex items-center justify-center gap-2 rounded-xl border py-2.5 text-sm font-medium transition-colors",
-                  payment === "cash"
-                    ? "border-[var(--color-brand-300)] bg-[var(--color-brand-50)] text-[var(--color-brand-700)]"
-                    : "border-[var(--color-line)] text-[var(--color-ink-soft)] hover:bg-[#fafbfc]",
-                )}
-              >
-                <Wallet className="size-4" /> Cash
-              </button>
-              <button
-                onClick={() => setPayment("khata")}
-                className={cn(
-                  "flex items-center justify-center gap-2 rounded-xl border py-2.5 text-sm font-medium transition-colors",
-                  payment === "khata"
-                    ? "border-[var(--color-warning)]/40 bg-[var(--color-warning-soft)] text-[var(--color-warning)]"
-                    : "border-[var(--color-line)] text-[var(--color-ink-soft)] hover:bg-[#fafbfc]",
-                )}
-              >
-                <NotebookPen className="size-4" /> Khata
-              </button>
-            </div>
-
-            {payment === "khata" && (
-              <div className="mt-3 space-y-2 rounded-xl bg-[var(--color-warning-soft)]/60 p-3">
-                {customer ? (
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-[var(--color-ink-soft)]">Khata account</span>
-                    <span className="font-medium text-[var(--color-ink)]">{customer.name}</span>
-                  </div>
-                ) : (
-                  <div className="flex items-center justify-between gap-2 rounded-lg bg-white/70 px-2.5 py-2 text-xs">
-                    <span className="text-[var(--color-danger)]">Pick a customer for this credit</span>
-                    <button
-                      onClick={() => { setError(null); setAddingCustomer(true); }}
-                      className="inline-flex items-center gap-1 font-semibold text-[var(--color-brand-600)] hover:text-[var(--color-brand-700)]"
-                    >
-                      <UserPlus className="size-3.5" /> Add / select
-                    </button>
-                  </div>
-                )}
-                <div className="flex items-center justify-between text-sm">
-                  <span className="text-[var(--color-ink-soft)]">Received now</span>
-                  <div className="flex items-center gap-1">
-                    <span className="text-xs text-[var(--color-ink-faint)]">
-                      PKR
-                    </span>
-                    <input
-                      type="number"
-                      min={0}
-                      value={received}
-                      onChange={(e) =>
-                        setReceived(
-                          e.target.value === "" ? "" : Number(e.target.value),
-                        )
-                      }
-                      placeholder="0"
-                      className="h-8 w-24 rounded-lg border border-[var(--color-line)] bg-white px-2 text-right text-sm tnum outline-none focus:border-[var(--color-brand-300)]"
-                    />
-                  </div>
-                </div>
-                <div className="flex items-center justify-between text-sm">
-                  <span className="text-[var(--color-ink-soft)]">
-                    Goes to Khata
-                  </span>
-                  <span className="font-semibold tnum text-[var(--color-warning)]">
-                    {pkr(remaining)}
-                  </span>
-                </div>
-              </div>
-            )}
-
-            <Button
-              onClick={complete}
-              disabled={cart.length === 0 || saving}
-              className="mt-4 w-full"
-            >
-              <Check className="size-4" />
-              {saving ? "Saving…" : "Complete sale"}
-            </Button>
-            {error && (
-              <p className="mt-2 text-center text-xs text-[var(--color-danger)]">
-                {error}
-              </p>
-            )}
-          </div>
-        </Card>
+      {/* RIGHT: cart — desktop side column */}
+      <div className="hidden lg:block lg:sticky lg:top-6 lg:self-start">
+        <Card className="flex flex-col lg:max-h-[calc(100dvh-7rem)]">{renderCart()}</Card>
       </div>
+
+      {/* Mobile: sticky cart bar pinned above the tab bar (lg:hidden) */}
+      <div
+        className="fixed inset-x-0 z-40 px-3 lg:hidden"
+        style={{ bottom: "calc(var(--bottom-nav-h) + env(safe-area-inset-bottom))" }}
+      >
+        <button
+          onClick={() => setCartOpen(true)}
+          className="flex w-full items-center gap-3 rounded-2xl bg-[var(--color-brand-600)] px-4 py-3 text-left text-white shadow-lg active:scale-[0.99]"
+        >
+          <span
+            key={flash?.key ?? 0}
+            className="pop-bump grid size-7 shrink-0 place-items-center rounded-full bg-white/20 text-[12px] font-bold tnum"
+          >
+            {itemCount}
+          </span>
+          <span className="flex-1 text-[13px] font-medium">
+            {cart.length === 0 ? "Cart is empty — tap products" : "View cart & checkout"}
+          </span>
+          <span className="text-[15px] font-semibold tnum">{pkr(total)}</span>
+        </button>
+      </div>
+
+      {/* Mobile cart bottom sheet */}
+      {cartOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden">
+          <div
+            className="backdrop-in absolute inset-0 bg-black/40"
+            onClick={() => setCartOpen(false)}
+          />
+          <div className="sheet-up absolute inset-x-0 bottom-0 flex max-h-[90dvh] flex-col rounded-t-2xl bg-white pb-[env(safe-area-inset-bottom)]">
+            <div className="pt-3">
+              <div className="mx-auto h-1.5 w-10 rounded-full bg-[var(--color-line-strong)]" />
+            </div>
+            <button
+              onClick={() => setCartOpen(false)}
+              className="absolute right-3 top-2.5 grid size-8 place-items-center rounded-full text-[var(--color-ink-faint)] hover:bg-[#f1f3f6]"
+            >
+              <X className="size-4" />
+            </button>
+            {renderCart()}
+          </div>
+        </div>
+      )}
 
       {/* success overlay */}
       {done && (

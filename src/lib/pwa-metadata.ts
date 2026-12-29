@@ -21,4 +21,6 @@ export const pwaMetadata: Metadata = {
 
 export const pwaViewport: Viewport = {
   themeColor: "#4f46e5",
+  // Let content extend under the notch / home indicator so safe-area insets work.
+  viewportFit: "cover",
 };
