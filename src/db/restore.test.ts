@@ -64,3 +64,36 @@ describe("restore (merge by id)", () => {
     expect(r.rows).toHaveLength(1); // c (not in file) survives
   });
 });
+
+describe("restore (full replace)", () => {
+  // Replace mode wipes the shop's rows first, then inserts the file fresh.
+  async function replace(rows: { id: string; name: string; price: number }[]) {
+    await pg.query(`DELETE FROM products WHERE shop_id='shop1'`);
+    for (const r of rows) {
+      await pg.query(
+        `INSERT INTO products (id, shop_id, name, price) VALUES ($1,'shop1',$2,$3) ON CONFLICT (id) DO NOTHING`,
+        [r.id, r.name, r.price],
+      );
+    }
+  }
+
+  it("ends with exactly the file's rows — live-only rows are gone", async () => {
+    // Live has a,b,c; file has a,b,d. After replace: a,b,d (c removed, d added).
+    await replace([
+      { id: "a", name: "Oil 5W30", price: 1500 },
+      { id: "b", name: "Filter", price: 500 },
+      { id: "d", name: "Wiper", price: 300 },
+    ]);
+    expect(await count()).toBe(3);
+    const gone = await pg.query(`SELECT id FROM products WHERE id='c'`);
+    expect(gone.rows).toHaveLength(0); // c was not in the file
+    expect(await price("a")).toBe(1500); // the file's value now wins
+  });
+
+  it("only touches the restoring shop's rows", async () => {
+    await pg.query(`INSERT INTO products VALUES ('x','shop2','Other', 999)`);
+    await replace([{ id: "a", name: "Oil", price: 100 }]);
+    const other = await pg.query<{ id: string }>(`SELECT id FROM products WHERE shop_id='shop2'`);
+    expect(other.rows).toHaveLength(1); // shop2 untouched
+  });
+});

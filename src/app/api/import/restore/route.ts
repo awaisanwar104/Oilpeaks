@@ -22,11 +22,17 @@ import {
 
 /*
   Restore from a backup JSON produced by /api/export/backup.
-  Model: MERGE BY ID — add-missing, skip-on-match. It NEVER deletes and NEVER
-  overwrites an existing record, so running it on a healthy shop is harmless
-  (every row already exists → skipped). Everything is re-stamped to the
-  session's own shop, so a backup can only ever load into the shop restoring it.
-  Children are only loaded when their parent belongs to this shop.
+
+  Two modes (?mode=…):
+  - merge (default): add-missing, skip-on-match. NEVER deletes or overwrites, so
+    running it on a healthy shop is harmless (every row already exists → skipped).
+  - replace: WIPE this shop's data first, then load the backup fresh. Destructive
+    — manager-only and requires ?confirm=REPLACE. The shop's own profile row and
+    user logins are left untouched.
+
+  Everything is re-stamped to the session's own shop, so a backup can only ever
+  load into the shop restoring it. Children load only when their parent belongs
+  to this shop.
 */
 
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
@@ -50,6 +56,15 @@ export async function POST(req: NextRequest) {
   if (normalizeRole(session.role) !== "manager")
     return Response.json({ ok: false, error: "Only a manager can restore a backup." }, { status: 403 });
   const SHOP_ID = session.shopId;
+
+  const url = new URL(req.url);
+  const mode = url.searchParams.get("mode") === "replace" ? "replace" : "merge";
+  if (mode === "replace" && url.searchParams.get("confirm") !== "REPLACE") {
+    return Response.json(
+      { ok: false, error: "A full replace must be confirmed." },
+      { status: 400 },
+    );
+  }
 
   try {
     await ensureSchema();
@@ -109,6 +124,27 @@ export async function POST(req: NextRequest) {
   /* eslint-enable @typescript-eslint/no-explicit-any */
 
   try {
+    // ── Replace mode: wipe this shop's data first (FK-safe order). The shop
+    //    profile row and user logins are deliberately left in place. ────────
+    if (mode === "replace") {
+      const invIds = [...(await idSet(invoices, true))];
+      const purIds = [...(await idSet(purchases, true))];
+      const custIds = [...(await idSet(customers, true))];
+      if (invIds.length) await db.delete(invoiceItems).where(inArray(invoiceItems.invoiceId, invIds));
+      if (purIds.length) await db.delete(purchaseItems).where(inArray(purchaseItems.purchaseId, purIds));
+      if (custIds.length) await db.delete(vehicles).where(inArray(vehicles.customerId, custIds));
+      await db.delete(supplierPayments).where(eq(supplierPayments.shopId, SHOP_ID));
+      await db.delete(khataPayments).where(eq(khataPayments.shopId, SHOP_ID));
+      await db.delete(invoices).where(eq(invoices.shopId, SHOP_ID));
+      await db.delete(purchases).where(eq(purchases.shopId, SHOP_ID));
+      await db.delete(expenses).where(eq(expenses.shopId, SHOP_ID));
+      await db.delete(products).where(eq(products.shopId, SHOP_ID));
+      await db.delete(customers).where(eq(customers.shopId, SHOP_ID));
+      await db.delete(suppliers).where(eq(suppliers.shopId, SHOP_ID));
+      await db.delete(categories).where(eq(categories.shopId, SHOP_ID));
+      await db.delete(brands).where(eq(brands.shopId, SHOP_ID));
+    }
+
     // ── Parents (shop-scoped) ────────────────────────────────────────────
     await add(categories, d.categories, await idSet(categories, true), true, "categories");
     await add(brands, d.brands, await idSet(brands, true), true, "brands");
@@ -136,7 +172,7 @@ export async function POST(req: NextRequest) {
 
     const added = Object.values(result).reduce((s, c) => s + c.added, 0);
     const skipped = Object.values(result).reduce((s, c) => s + c.skipped, 0);
-    return Response.json({ ok: true, added, skipped, detail: result });
+    return Response.json({ ok: true, mode, added, skipped, detail: result });
   } catch (e) {
     return Response.json(
       { ok: false, error: e instanceof Error ? e.message : "Restore failed", detail: result },
