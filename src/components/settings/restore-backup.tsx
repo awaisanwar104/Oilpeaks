@@ -5,8 +5,9 @@ import { useRouter } from "next/navigation";
 import { Upload, RotateCcw, CheckCircle2, AlertTriangle } from "lucide-react";
 
 type Counts = { added: number; skipped: number };
+type RestoreMode = "merge" | "replace";
 type RestoreResult =
-  | { ok: true; added: number; skipped: number; detail: Record<string, Counts> }
+  | { ok: true; mode?: RestoreMode; added: number; skipped: number; detail: Record<string, Counts> }
   | { ok: false; error: string };
 
 const LABELS: Record<string, string> = {
@@ -29,6 +30,7 @@ export function RestoreBackup() {
   const router = useRouter();
   const inputRef = React.useRef<HTMLInputElement>(null);
   const [busy, setBusy] = React.useState(false);
+  const [mode, setMode] = React.useState<RestoreMode>("merge");
   const [result, setResult] = React.useState<RestoreResult | null>(null);
   const [fileName, setFileName] = React.useState<string | null>(null);
 
@@ -39,18 +41,29 @@ export function RestoreBackup() {
     setFileName(file.name);
     setResult(null);
 
-    if (
+    if (mode === "replace") {
+      const typed = prompt(
+        `FULL REPLACE from "${file.name}".\n\n` +
+          "This DELETES all current sales, customers, products, khata, purchases and " +
+          "suppliers for your shop, then loads everything from this file. Your login and " +
+          "shop profile are kept. This cannot be undone.\n\n" +
+          "Type REPLACE to confirm:",
+      );
+      if (typed !== "REPLACE") return;
+    } else if (
       !confirm(
         `Restore from "${file.name}"?\n\nThis ADDS any records from the file that aren't already here. ` +
           `It never deletes and never overwrites what you already have — existing records are kept as they are. Continue?`,
       )
-    )
+    ) {
       return;
+    }
 
     setBusy(true);
     try {
       const text = await file.text();
-      const res = await fetch("/api/import/restore", {
+      const qs = mode === "replace" ? "?mode=replace&confirm=REPLACE" : "";
+      const res = await fetch(`/api/import/restore${qs}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: text,
@@ -72,10 +85,53 @@ export function RestoreBackup() {
         <h4 className="text-[14px] font-semibold tracking-tight text-[var(--color-ink)]">Restore from backup</h4>
       </div>
       <p className="mt-1 text-[13px] text-[var(--color-ink-soft)]">
-        Load a backup file back in — for example on a fresh account after data loss. It only{" "}
-        <strong>adds</strong> records that are missing; it never deletes or overwrites what you already have, so
-        it&apos;s safe to run even if your data is fine.
+        Load a backup file back in — for example on a fresh account after data loss, or to roll back to a
+        snapshot. Choose how it should be applied:
       </p>
+
+      {/* Mode selector */}
+      <div className="mt-3 grid gap-2 sm:grid-cols-2">
+        <label
+          className={`cursor-pointer rounded-lg border px-3 py-2.5 text-[13px] ${
+            mode === "merge"
+              ? "border-[var(--color-brand-300)] bg-[var(--color-brand-50)]"
+              : "border-[var(--color-line)] bg-white hover:bg-[#fafbfc]"
+          }`}
+        >
+          <span className="flex items-center gap-2 font-semibold text-[var(--color-ink)]">
+            <input
+              type="radio"
+              name="restore-mode"
+              checked={mode === "merge"}
+              onChange={() => setMode("merge")}
+            />
+            Add missing <span className="text-[11px] font-normal text-[var(--color-positive)]">(safe)</span>
+          </span>
+          <span className="mt-0.5 block pl-6 text-[12px] text-[var(--color-ink-soft)]">
+            Only adds records not already here. Never deletes or overwrites.
+          </span>
+        </label>
+        <label
+          className={`cursor-pointer rounded-lg border px-3 py-2.5 text-[13px] ${
+            mode === "replace"
+              ? "border-[var(--color-danger)] bg-[var(--color-danger-soft)]"
+              : "border-[var(--color-line)] bg-white hover:bg-[#fafbfc]"
+          }`}
+        >
+          <span className="flex items-center gap-2 font-semibold text-[var(--color-ink)]">
+            <input
+              type="radio"
+              name="restore-mode"
+              checked={mode === "replace"}
+              onChange={() => setMode("replace")}
+            />
+            Full replace <span className="text-[11px] font-normal text-[var(--color-danger)]">(wipes data)</span>
+          </span>
+          <span className="mt-0.5 block pl-6 text-[12px] text-[var(--color-ink-soft)]">
+            Deletes everything first, then loads the file. Can&apos;t be undone.
+          </span>
+        </label>
+      </div>
 
       <input ref={inputRef} type="file" accept="application/json,.json" onChange={onPick} className="hidden" />
       <button
@@ -89,8 +145,10 @@ export function RestoreBackup() {
       {result?.ok && (
         <div className="mt-3 rounded-lg border border-[var(--color-positive)] bg-[var(--color-positive-soft)] px-3 py-2.5">
           <div className="flex items-center gap-2 text-[13px] font-semibold text-[var(--color-positive)]">
-            <CheckCircle2 className="size-4" /> Restore complete — {result.added} added, {result.skipped} already
-            present
+            <CheckCircle2 className="size-4" />
+            {result.mode === "replace"
+              ? `Shop replaced from backup — ${result.added} records loaded`
+              : `Restore complete — ${result.added} added, ${result.skipped} already present`}
           </div>
           <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-0.5 text-[12px] text-[var(--color-ink-soft)]">
             {Object.entries(result.detail)
