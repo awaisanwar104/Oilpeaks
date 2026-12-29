@@ -92,7 +92,8 @@ export function CheckPrice() {
           </div>
         }
       >
-        {/* Search */}
+        {/* Search (pinned so it stays reachable as the estimate grows) */}
+        <div className="sticky top-0 z-20 -mx-5 -mt-4 bg-[var(--color-surface)] px-5 pb-2 pt-4">
         <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--color-ink-faint)]" />
           <input
@@ -151,6 +152,7 @@ export function CheckPrice() {
               )}
             </div>
           )}
+        </div>
         </div>
 
         {/* Estimate table */}
