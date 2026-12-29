@@ -6,6 +6,7 @@ import { ShieldCheck } from "lucide-react";
 import { Sidebar } from "./sidebar";
 import { Topbar } from "./topbar";
 import { BottomNav } from "./bottom-nav";
+import { NewSaleFab } from "./new-sale-fab";
 import { AnnouncementsBanner } from "./announcements-banner";
 import { NAV_ITEMS } from "@/lib/nav";
 import { canAccess, type Role } from "@/lib/roles";
@@ -92,7 +93,8 @@ export function AppShell({
         </main>
       </div>
 
-      {/* Mobile bottom tab bar */}
+      {/* Mobile: floating New Sale button + bottom tab bar */}
+      <NewSaleFab role={role} />
       <BottomNav role={role} onMore={() => setMobileOpen(true)} />
     </div>
   );

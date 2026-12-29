@@ -35,9 +35,10 @@ export function Modal({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center p-4">
+    // Bottom sheet on mobile, centered dialog on sm+.
+    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4">
       <div
-        className="absolute inset-0 bg-black/30 backdrop-blur-[1px]"
+        className="backdrop-in absolute inset-0 bg-black/30 backdrop-blur-[1px]"
         onClick={onClose}
         aria-hidden
       />
@@ -45,17 +46,23 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         className={cn(
-          "relative z-10 flex max-h-[calc(100dvh-2rem)] w-full max-w-md flex-col rounded-2xl border border-[var(--color-line)] bg-[var(--color-surface)] shadow-xl",
+          "relative z-10 flex max-h-[90dvh] w-full flex-col rounded-t-2xl border border-[var(--color-line)] bg-[var(--color-surface)] pb-[env(safe-area-inset-bottom)] shadow-xl",
+          "[animation:sheet-up_0.26s_cubic-bezier(0.32,0.72,0,1)]",
+          "sm:max-h-[calc(100dvh-2rem)] sm:max-w-md sm:rounded-2xl sm:pb-0 sm:[animation:dialog-in_0.18s_ease-out]",
           className,
         )}
       >
+        {/* drag handle (mobile only) */}
+        <div className="pt-2 sm:hidden" aria-hidden>
+          <div className="mx-auto h-1.5 w-10 rounded-full bg-[var(--color-line-strong)]" />
+        </div>
         <div className="flex shrink-0 items-center justify-between border-b border-[var(--color-line)] px-5 py-3.5">
           <h3 className="text-[15px] font-semibold tracking-tight text-[var(--color-ink)]">
             {title}
           </h3>
           <button
             onClick={onClose}
-            className="grid size-7 place-items-center rounded-lg text-[var(--color-ink-faint)] hover:bg-[#f1f3f6] hover:text-[var(--color-ink)]"
+            className="grid size-7 place-items-center rounded-lg text-[var(--color-ink-faint)] hover:bg-[#f1f3f6] hover:text-[var(--color-ink)] active:scale-90"
             aria-label="Close"
           >
             <X className="size-4" />

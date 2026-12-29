@@ -31,6 +31,7 @@ import {
   type PosCustomer,
 } from "@/lib/pos-data";
 import { createInvoice, createPosCustomer } from "@/app/(app)/pos/actions";
+import { hapticTap, hapticSuccess } from "@/lib/haptics";
 
 type Line = { item: CatalogItem; qty: number };
 
@@ -200,6 +201,7 @@ export function PosTerminal({
     }
     setError(null);
     pingFlash(item.id);
+    hapticTap();
     setCart((c) => {
       const i = c.findIndex((l) => l.item.id === item.id);
       if (i === -1) return [...c, { item, qty: 1 }];
@@ -272,6 +274,8 @@ export function PosTerminal({
     setSaving(false);
     if (res.ok && res.number) {
       saleRef.current = null;
+      hapticSuccess();
+      setCartOpen(false);
       setWaPhone(customer?.mobile ?? "");
       setDoneId(res.id ?? null);
       setDone(res.number);
