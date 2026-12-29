@@ -2,6 +2,7 @@
 
 import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Menu, Search, Tag, Plus, ChevronDown, LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { logout } from "@/app/(site)/auth-actions";
@@ -26,8 +27,16 @@ export function Topbar({
   userName: string;
   onMenu: () => void;
 }) {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
   const ref = useRef<HTMLDivElement>(null);
+
+  function runSearch(e: React.FormEvent) {
+    e.preventDefault();
+    const term = q.trim();
+    router.push(term ? `/vehicles?q=${encodeURIComponent(term)}` : "/vehicles");
+  }
 
   useEffect(() => {
     function onDoc(e: MouseEvent) {
@@ -51,14 +60,16 @@ export function Topbar({
         {title}
       </h1>
 
-      <div className="relative ml-2 hidden min-w-0 flex-1 md:block">
+      <form onSubmit={runSearch} className="relative ml-2 hidden min-w-0 flex-1 md:block">
         <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--color-ink-faint)]" />
         <input
           type="text"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
           placeholder="Search plate (e.g. LEA-2048), mobile, or customer…"
           className="h-10 w-full max-w-md rounded-xl border border-[var(--color-line)] bg-[#fafbfc] pl-9 pr-3 text-sm text-[var(--color-ink)] placeholder:text-[var(--color-ink-faint)] outline-none transition-colors focus:border-[var(--color-brand-300)] focus:bg-white focus:ring-2 focus:ring-[var(--color-brand-100)]"
         />
-      </div>
+      </form>
 
       <div className="ml-auto flex items-center gap-2">
         <Button variant="secondary" size="md" className="hidden sm:inline-flex">

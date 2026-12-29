@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Plus, HandCoins, History, Eye, Pencil, Trash2, Car } from "lucide-react";
+import { Plus, HandCoins, History, Eye, Pencil, Trash2, Car, Search, X } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -44,8 +44,9 @@ function fmt(d: Date | null) {
   return d ? d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : "—";
 }
 
-export function VehiclesManager({ rows }: { rows: KhataRow[] }) {
+export function VehiclesManager({ rows, initialQuery = "" }: { rows: KhataRow[]; initialQuery?: string }) {
   const router = useRouter();
+  const [q, setQ] = React.useState(initialQuery);
   const [adding, setAdding] = React.useState(false);
   const [paying, setPaying] = React.useState<KhataRow | null>(null);
   const [pending, start] = React.useTransition();
@@ -58,6 +59,18 @@ export function VehiclesManager({ rows }: { rows: KhataRow[] }) {
 
   // Edit customer + their vehicles.
   const [editing, setEditing] = React.useState<KhataRow | null>(null);
+
+  // Filter by plate, name, mobile, or make/model — matches the global header
+  // search (which routes here with ?q=).
+  const filtered = React.useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    if (!needle) return rows;
+    return rows.filter((r) =>
+      [r.plate, r.name, r.mobile, r.make, r.model]
+        .filter(Boolean)
+        .some((v) => String(v).toLowerCase().includes(needle)),
+    );
+  }, [rows, q]);
 
   function openHistory(r: KhataRow) {
     setHistory(r);
@@ -72,21 +85,43 @@ export function VehiclesManager({ rows }: { rows: KhataRow[] }) {
       <div className="flex items-center justify-between px-5 pt-4 pb-3">
         <h3 className="text-[15px] font-semibold tracking-tight text-[var(--color-ink)]">Vehicles &amp; Khata</h3>
         <div className="flex items-center gap-2">
-          <Badge tone="neutral">{rows.length} records</Badge>
+          <Badge tone="neutral">{q.trim() ? `${filtered.length} / ${rows.length}` : `${rows.length} records`}</Badge>
           <Button size="sm" onClick={() => { setError(null); setAdding(true); }}>
             <Plus className="size-4" /> Add customer
           </Button>
         </div>
       </div>
 
+      {/* Search */}
+      <div className="px-5 pb-3">
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--color-ink-faint)]" />
+          <input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Search plate, name, mobile, or vehicle…"
+            className="h-10 w-full rounded-xl border border-[var(--color-line)] bg-[#fafbfc] pl-9 pr-9 text-sm outline-none focus:border-[var(--color-brand-300)] focus:bg-white focus:ring-2 focus:ring-[var(--color-brand-100)]"
+          />
+          {q && (
+            <button
+              onClick={() => setQ("")}
+              className="absolute right-2.5 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded-md text-[var(--color-ink-faint)] hover:bg-[#f1f3f6]"
+              aria-label="Clear search"
+            >
+              <X className="size-4" />
+            </button>
+          )}
+        </div>
+      </div>
+
       {/* Mobile: stacked cards */}
       <div className="divide-y divide-[var(--color-line)] border-t border-[var(--color-line)] sm:hidden">
-        {rows.length === 0 && (
+        {filtered.length === 0 && (
           <p className="px-5 py-12 text-center text-sm text-[var(--color-ink-soft)]">
-            No customers yet. Tap Add customer to start.
+            {q.trim() ? `No match for “${q.trim()}”.` : "No customers yet. Tap Add customer to start."}
           </p>
         )}
-        {rows.map((r, i) => (
+        {filtered.map((r, i) => (
           <div key={r.id + i} className="px-5 py-3.5">
             <div className="flex items-start gap-3">
               <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[var(--color-brand-100)] text-xs font-semibold text-[var(--color-brand-700)]">
@@ -147,7 +182,7 @@ export function VehiclesManager({ rows }: { rows: KhataRow[] }) {
             </tr>
           </thead>
           <tbody>
-            {rows.map((r, i) => (
+            {filtered.map((r, i) => (
               <tr key={r.id + i} className="border-b border-[var(--color-line)] last:border-0 hover:bg-[#fafbfc]">
                 <td className="px-5 py-3">
                   <div className="flex items-center gap-3">
@@ -200,10 +235,14 @@ export function VehiclesManager({ rows }: { rows: KhataRow[] }) {
                 </td>
               </tr>
             ))}
-            {rows.length === 0 && (
+            {filtered.length === 0 && (
               <tr>
                 <td colSpan={5} className="px-5 py-12 text-center text-sm text-[var(--color-ink-soft)]">
-                  No customers yet. Click <span className="font-medium">Add customer</span> to start.
+                  {q.trim() ? (
+                    <>No match for &ldquo;{q.trim()}&rdquo;.</>
+                  ) : (
+                    <>No customers yet. Click <span className="font-medium">Add customer</span> to start.</>
+                  )}
                 </td>
               </tr>
             )}
