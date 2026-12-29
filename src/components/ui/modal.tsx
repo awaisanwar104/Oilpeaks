@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -19,6 +20,12 @@ export function Modal({
   footer?: React.ReactNode;
   className?: string;
 }) {
+  // Portal target: render at document.body so the dialog escapes any ancestor
+  // that establishes a containing block for fixed elements (e.g. the Topbar's
+  // backdrop-blur), which would otherwise clip/mis-position it.
+  const [mounted, setMounted] = React.useState(false);
+  React.useEffect(() => setMounted(true), []);
+
   React.useEffect(() => {
     if (!open) return;
     function onKey(e: KeyboardEvent) {
@@ -32,9 +39,9 @@ export function Modal({
     };
   }, [open, onClose]);
 
-  if (!open) return null;
+  if (!open || !mounted) return null;
 
-  return (
+  return createPortal(
     // Bottom sheet on mobile, top-aligned dialog on sm+ (so a tall dialog's
     // header/search never gets pushed above the top of a short window).
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-start sm:p-4">
@@ -76,6 +83,7 @@ export function Modal({
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
