@@ -544,9 +544,10 @@ export function PosTerminal({
               )}
             </div>
           ) : (
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--color-ink-faint)]" />
-              <input
+            <div>
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--color-ink-faint)]" />
+                <input
                 value={custQuery}
                 onChange={(e) => setCustQuery(e.target.value)}
                 placeholder="Search by plate, mobile or name — or leave blank for walk-in"
@@ -577,7 +578,8 @@ export function PosTerminal({
                   ))}
                 </div>
               )}
-              <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+              </div>
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                 {custQuery && custMatches.length === 0 ? (
                   <span className="text-xs text-[var(--color-ink-faint)]">
                     No customer found for “{custQuery}”.
