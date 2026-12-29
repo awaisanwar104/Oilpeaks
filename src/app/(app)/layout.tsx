@@ -1,6 +1,9 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import "../globals.css";
+import { pwaMetadata, pwaViewport } from "@/lib/pwa-metadata";
+import { ServiceWorkerRegister } from "@/components/pwa/service-worker-register";
+import { InstallPrompt } from "@/components/pwa/install-prompt";
 import { eq } from "drizzle-orm";
 import { AppShell } from "@/components/layout/app-shell";
 import { getSession, isSuperAdmin } from "@/lib/auth";
@@ -18,10 +21,13 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
+  ...pwaMetadata,
   title: "Oilpeaks — Auto Service POS",
   description:
     "Oilpeaks: fast cloud POS for oil-change, lube, tyre and car-wash shops. Bill in seconds, track vehicles, manage Khata and keep cars coming back.",
 };
+
+export const viewport: Viewport = pwaViewport;
 
 export default async function AppLayout({
   children,
@@ -78,6 +84,7 @@ export default async function AppLayout({
   return (
     <html lang="en" className={inter.variable}>
       <body className="antialiased">
+        <ServiceWorkerRegister />
         {suspended ? (
           <ShopSuspended reason={suspendReason} />
         ) : (
@@ -92,6 +99,7 @@ export default async function AppLayout({
             {children}
           </AppShell>
         )}
+        {!suspended && <InstallPrompt />}
       </body>
     </html>
   );

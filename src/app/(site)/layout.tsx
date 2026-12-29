@@ -1,11 +1,16 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { tailwindConfigScript } from "./tailwind-config";
+import { pwaMetadata, pwaViewport } from "@/lib/pwa-metadata";
+import { ServiceWorkerRegister } from "@/components/pwa/service-worker-register";
 
 export const metadata: Metadata = {
+  ...pwaMetadata,
   title: "OilPeaks — Oil Change & Lube Shop Management Software",
   description:
     "OilPeaks replaces paper registers and slow retail POS. Look up a vehicle by plate, bill the oil change in seconds, send the invoice on WhatsApp, and track oil stock in real time.",
 };
+
+export const viewport: Viewport = pwaViewport;
 
 // Marketing + auth pages. Self-contained Material-3 design system via the
 // Tailwind Play CDN + token config below — kept fully separate from the app's
@@ -46,6 +51,7 @@ export default function SiteLayout({
         suppressHydrationWarning
         className="bg-light-surface text-light-on-surface font-body antialiased min-h-screen flex flex-col"
       >
+        <ServiceWorkerRegister />
         {children}
       </body>
     </html>

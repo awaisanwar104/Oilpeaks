@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Offline — Oilpeaks</title>
+  <style>
+    :root { color-scheme: light; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100dvh; display: grid; place-items: center;
+      background: #f6f7f9; color: #141922; padding: 24px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    }
+    .card {
+      width: 100%; max-width: 360px; text-align: center;
+      background: #fff; border: 1px solid #e6e8ec; border-radius: 20px;
+      padding: 32px 24px; box-shadow: 0 1px 3px rgba(20,25,34,.06);
+    }
+    .mark {
+      width: 56px; height: 56px; margin: 0 auto 16px; border-radius: 16px;
+      background: #4f46e5; display: grid; place-items: center;
+    }
+    h1 { font-size: 18px; margin: 0 0 8px; letter-spacing: -.01em; }
+    p { font-size: 13.5px; line-height: 1.55; color: #5b6472; margin: 0 0 20px; }
+    button {
+      appearance: none; border: 0; cursor: pointer;
+      background: #4f46e5; color: #fff; font-size: 14px; font-weight: 600;
+      padding: 10px 18px; border-radius: 12px;
+    }
+    button:active { background: #4338ca; }
+    .hint { margin-top: 14px; font-size: 12px; color: #929aa7; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="mark">
+      <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M7 16.3c2.2 0 4-1.83 4-4.05 0-1.16-.57-2.26-1.71-3.19S7.29 4.24 7 2c-.29 2.24-1.14 4.13-2.29 5.06S3 11.1 3 12.25c0 2.22 1.8 4.05 4 4.05z"/>
+        <path d="M12.56 6.6A10.97 10.97 0 0 0 14 3.02c.5 2.5 2 4.9 4 6.5s3 3.5 3 5.5a6.98 6.98 0 0 1-11.91 4.97"/>
+      </svg>
+    </div>
+    <h1>You're offline</h1>
+    <p>Oilpeaks needs an internet connection to load your shop's data. Please reconnect and try again.</p>
+    <button onclick="location.reload()">Try again</button>
+    <div class="hint">Your saved data is safe on the server.</div>
+  </div>
+</body>
+</html>
