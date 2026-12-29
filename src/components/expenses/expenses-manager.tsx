@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Trash2, Receipt } from "lucide-react";
+import { Plus, Trash2, Pencil, Receipt } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -10,7 +10,7 @@ import { Modal } from "@/components/ui/modal";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { pkr } from "@/lib/utils";
 import type { Expense } from "@/db/schema";
-import { addExpense, deleteExpense } from "@/app/(app)/expenses/actions";
+import { addExpense, updateExpense, deleteExpense } from "@/app/(app)/expenses/actions";
 
 const CATEGORIES = ["Rent", "Utilities", "Salaries", "Purchases", "Maintenance", "Marketing", "Misc"];
 
@@ -18,11 +18,20 @@ function fmt(d: Date) {
   return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
 }
 
+// Local YYYY-MM-DD for a date input (no timezone shift to UTC).
+function isoDate(d: Date) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
 export function ExpensesManager({ expenses }: { expenses: Expense[] }) {
   const router = useRouter();
   const [open, setOpen] = React.useState(false);
+  const [editing, setEditing] = React.useState<Expense | null>(null);
   const [pending, start] = React.useTransition();
   const [error, setError] = React.useState<string | null>(null);
+
+  const openNew = () => { setEditing(null); setError(null); setOpen(true); };
+  const openEdit = (e: Expense) => { setEditing(e); setError(null); setOpen(true); };
 
   return (
     <Card>
@@ -30,7 +39,7 @@ export function ExpensesManager({ expenses }: { expenses: Expense[] }) {
         <h3 className="text-[15px] font-semibold tracking-tight text-[var(--color-ink)]">Expenses</h3>
         <div className="flex items-center gap-2">
           <Badge tone="neutral">{expenses.length}</Badge>
-          <Button size="sm" onClick={() => { setError(null); setOpen(true); }}>
+          <Button size="sm" onClick={openNew}>
             <Plus className="size-4" /> Record expense
           </Button>
         </div>
@@ -54,8 +63,15 @@ export function ExpensesManager({ expenses }: { expenses: Expense[] }) {
                 </div>
                 {e.note && <div className="mt-1 truncate text-xs text-[var(--color-ink-soft)]">{e.note}</div>}
               </div>
-              <div className="flex shrink-0 items-center gap-2">
-                <span className="text-[13px] font-semibold tnum text-[var(--color-danger)]">−{pkr(e.amount)}</span>
+              <div className="flex shrink-0 items-center gap-1">
+                <span className="mr-1 text-[13px] font-semibold tnum text-[var(--color-danger)]">−{pkr(e.amount)}</span>
+                <button
+                  title="Edit"
+                  onClick={() => openEdit(e)}
+                  className="grid size-9 place-items-center rounded-lg text-[var(--color-ink-faint)] hover:bg-[#f1f3f6] hover:text-[var(--color-brand-600)]"
+                >
+                  <Pencil className="size-4" />
+                </button>
                 <button
                   title="Delete"
                   onClick={() => {
@@ -95,7 +111,14 @@ export function ExpensesManager({ expenses }: { expenses: Expense[] }) {
                   <td className="px-3 py-3 text-[13px] text-[var(--color-ink-faint)]">{fmt(e.createdAt)}</td>
                   <td className="px-3 py-3 text-right text-[13px] font-semibold tnum text-[var(--color-danger)]">−{pkr(e.amount)}</td>
                   <td className="px-5 py-3">
-                    <div className="flex justify-end">
+                    <div className="flex justify-end gap-1">
+                      <button
+                        title="Edit"
+                        onClick={() => openEdit(e)}
+                        className="grid size-8 place-items-center rounded-lg text-[var(--color-ink-faint)] hover:bg-[#f1f3f6] hover:text-[var(--color-brand-600)]"
+                      >
+                        <Pencil className="size-4" />
+                      </button>
                       <button
                         title="Delete"
                         onClick={() => {
@@ -123,28 +146,33 @@ export function ExpensesManager({ expenses }: { expenses: Expense[] }) {
       <Modal
         open={open}
         onClose={() => setOpen(false)}
-        title="Record expense"
+        title={editing ? "Edit expense" : "Record expense"}
         footer={
           <>
             <Button variant="secondary" size="sm" onClick={() => setOpen(false)} disabled={pending}>Cancel</Button>
             <Button size="sm" type="submit" form="expense-form" disabled={pending}>
-              {pending ? "Saving…" : "Save expense"}
+              {pending ? "Saving…" : editing ? "Save changes" : "Save expense"}
             </Button>
           </>
         }
       >
         <form
           id="expense-form"
+          key={editing?.id ?? "new"}
           className="flex flex-col gap-3"
           onSubmit={(ev) => {
             ev.preventDefault();
             const fd = new FormData(ev.currentTarget);
+            const input = {
+              category: String(fd.get("category") || ""),
+              amount: Number(fd.get("amount") || 0),
+              note: String(fd.get("note") || "") || null,
+              date: String(fd.get("date") || "") || null,
+            };
             start(async () => {
-              const r = await addExpense({
-                category: String(fd.get("category") || ""),
-                amount: Number(fd.get("amount") || 0),
-                note: String(fd.get("note") || "") || null,
-              });
+              const r = editing
+                ? await updateExpense(editing.id, input)
+                : await addExpense(input);
               if (!r.ok) setError(r.error ?? "Failed");
               else { setOpen(false); router.refresh(); }
             });
@@ -152,16 +180,23 @@ export function ExpensesManager({ expenses }: { expenses: Expense[] }) {
         >
           <div className="grid grid-cols-2 gap-3">
             <Field label="Category">
-              <Select name="category" defaultValue="Rent">
-                {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+              <Select name="category" defaultValue={editing?.category ?? "Rent"}>
+                {/* keep an unknown legacy category selectable */}
+                {(editing && !CATEGORIES.includes(editing.category)
+                  ? [editing.category, ...CATEGORIES]
+                  : CATEGORIES
+                ).map((c) => <option key={c} value={c}>{c}</option>)}
               </Select>
             </Field>
             <Field label="Amount (PKR)">
-              <Input name="amount" type="number" min={1} step="1" required autoFocus placeholder="5000" />
+              <Input name="amount" type="number" min={1} step="1" required autoFocus placeholder="5000" defaultValue={editing ? editing.amount : ""} />
             </Field>
           </div>
+          <Field label="Date">
+            <Input name="date" type="date" defaultValue={isoDate(editing ? editing.createdAt : new Date())} />
+          </Field>
           <Field label="Note (optional)">
-            <Textarea name="note" placeholder="What was this for?" />
+            <Textarea name="note" placeholder="What was this for?" defaultValue={editing?.note ?? ""} />
           </Field>
           {error && <p className="text-xs font-medium text-[var(--color-danger)]">{error}</p>}
         </form>

@@ -83,8 +83,9 @@ export default async function ProfitExpensesPage({ searchParams }: { searchParam
       <Card className="px-4 py-3 sm:px-5">
         <p className="text-[12px] leading-relaxed text-[var(--color-ink-faint)]">
           <strong className="text-[var(--color-ink-soft)]">How net profit is worked out:</strong> sale price − cost
-          price − expenses. Cost of goods uses each product&apos;s current cost price (set it on the Products page),
-          and services count as pure profit. Voided sales are excluded.
+          price − expenses. Cost of goods uses each product&apos;s cost price (set it on the Products page),
+          and services count as pure profit. Each sale records the cost at the time it was made, so changing a
+          cost price later won&apos;t alter past profit. Voided sales are excluded.
         </p>
       </Card>
 
