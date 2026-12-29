@@ -7,6 +7,7 @@ import { Sidebar } from "./sidebar";
 import { Topbar } from "./topbar";
 import { BottomNav } from "./bottom-nav";
 import { NewSaleFab } from "./new-sale-fab";
+import { OfflineSync } from "@/components/pwa/offline-sync";
 import { AnnouncementsBanner } from "./announcements-banner";
 import { NAV_ITEMS } from "@/lib/nav";
 import { canAccess, type Role } from "@/lib/roles";
@@ -92,6 +93,9 @@ export function AppShell({
           </div>
         </main>
       </div>
+
+      {/* Offline-sale queue status + auto-sync (app-wide) */}
+      <OfflineSync />
 
       {/* Mobile: floating New Sale button + bottom tab bar */}
       <NewSaleFab role={role} />

@@ -15,6 +15,7 @@ import {
   MessageCircle,
   Printer,
   Check,
+  CloudOff,
   Droplet,
   Filter as FilterIcon,
   Wrench,
@@ -32,6 +33,8 @@ import {
 } from "@/lib/pos-data";
 import { createInvoice, createPosCustomer } from "@/app/(app)/pos/actions";
 import { hapticTap, hapticSuccess } from "@/lib/haptics";
+import { useOnline } from "@/lib/use-online";
+import { addPending } from "@/lib/offline-sales";
 
 type Line = { item: CatalogItem; qty: number };
 
@@ -100,6 +103,9 @@ export function PosTerminal({
   const [received, setReceived] = useState<number | "">("");
   const [done, setDone] = useState<string | null>(null);
   const [doneId, setDoneId] = useState<string | null>(null);
+  const online = useOnline();
+  const [offlineSaved, setOfflineSaved] = useState(false);
+  const [offlineTotal, setOfflineTotal] = useState(0);
   const [waPhone, setWaPhone] = useState("");
   const [saving, setSaving] = useState(false);
   const saleRef = useRef<string | null>(null);
@@ -241,8 +247,9 @@ export function PosTerminal({
     setCustQuery("");
     setDone(null);
     setDoneId(null);
+    setOfflineSaved(false);
     saleRef.current = null;
-    router.refresh();
+    if (online) router.refresh();
   }
   async function complete() {
     // Khata (credit) must be tied to a customer so it lands in their balance.
@@ -255,9 +262,8 @@ export function PosTerminal({
     // a dropped response reuses it, so the server returns the same invoice
     // instead of billing twice. Reset once the sale is safely recorded.
     if (!saleRef.current) saleRef.current = crypto.randomUUID();
-    setSaving(true);
-    setError(null);
-    const res = await createInvoice({
+
+    const payload = {
       customerId: customer?.id ?? null,
       customerName: customer?.name ?? null,
       items: cart.map((l) => ({
@@ -269,17 +275,53 @@ export function PosTerminal({
       discount,
       paymentType: payment,
       amountReceived: recNum,
-      clientRef: saleRef.current,
-    });
-    setSaving(false);
-    if (res.ok && res.number) {
+    };
+
+    // Queue the sale on this device and confirm immediately; OfflineSync uploads
+    // it (with its clientRef, so no double-billing) once the connection returns.
+    const queueOffline = () => {
+      addPending({ clientRef: saleRef.current!, createdAt: Date.now(), ...payload, total });
       saleRef.current = null;
       hapticSuccess();
       setCartOpen(false);
-      setWaPhone(customer?.mobile ?? "");
-      setDoneId(res.id ?? null);
-      setDone(res.number);
-    } else setError(res.error ?? "Could not save invoice");
+      setOfflineTotal(total);
+      setOfflineSaved(true);
+    };
+
+    // Khata (credit) needs the server (it writes to the customer's balance), so
+    // it can't be billed offline.
+    if (!online) {
+      if (payment === "khata") {
+        setError("Khata (credit) sales need a connection. Switch to Cash to bill while offline.");
+        return;
+      }
+      queueOffline();
+      return;
+    }
+
+    setSaving(true);
+    setError(null);
+    try {
+      const res = await createInvoice({ ...payload, clientRef: saleRef.current });
+      setSaving(false);
+      if (res.ok && res.number) {
+        saleRef.current = null;
+        hapticSuccess();
+        setCartOpen(false);
+        setWaPhone(customer?.mobile ?? "");
+        setDoneId(res.id ?? null);
+        setDone(res.number);
+      } else setError(res.error ?? "Could not save invoice");
+    } catch {
+      // Connection dropped mid-request. Cash sales are queued so nothing is lost
+      // (the same clientRef makes a later retry idempotent); khata must wait.
+      setSaving(false);
+      if (payment === "khata") {
+        setError("Connection lost. Khata sales need a connection — try again once you're back online.");
+        return;
+      }
+      queueOffline();
+    }
   }
 
   // The invoice/cart body — rendered in the desktop side column AND the mobile
@@ -438,7 +480,14 @@ export function PosTerminal({
               <div className="flex items-center justify-between gap-2 rounded-lg bg-white/70 px-2.5 py-2 text-xs">
                 <span className="text-[var(--color-danger)]">Pick a customer for this credit</span>
                 <button
-                  onClick={() => { setError(null); setAddingCustomer(true); }}
+                  onClick={() => {
+                    if (!online) {
+                      setError("New customers can't be added offline. Pick an existing customer or bill as walk-in.");
+                      return;
+                    }
+                    setError(null);
+                    setAddingCustomer(true);
+                  }}
                   className="inline-flex items-center gap-1 font-semibold text-[var(--color-brand-600)] hover:text-[var(--color-brand-700)]"
                 >
                   <UserPlus className="size-3.5" /> Add / select
@@ -495,6 +544,18 @@ export function PosTerminal({
 
   return (
     <div className="grid grid-cols-1 gap-5 pb-20 lg:grid-cols-3 lg:pb-0">
+      {!online && (
+        <div className="flex items-start gap-2.5 rounded-xl border border-[var(--color-warning)]/30 bg-[var(--color-warning-soft)] px-4 py-3 text-[13px] text-[var(--color-warning)] lg:col-span-3">
+          <CloudOff className="mt-0.5 size-4 shrink-0" />
+          <span>
+            <strong className="font-semibold">You’re working offline.</strong>{" "}
+            Cash sales are saved on this device and sync automatically when you’re
+            back online — keep the app open until then. (Khata sales need a
+            connection.)
+          </span>
+        </div>
+      )}
+
       {/* LEFT: customer + catalog */}
       <div className="space-y-5 lg:col-span-2">
         {/* Customer & vehicle */}
@@ -590,7 +651,14 @@ export function PosTerminal({
                   </span>
                 )}
                 <button
-                  onClick={() => { setError(null); setAddingCustomer(true); }}
+                  onClick={() => {
+                    if (!online) {
+                      setError("New customers can't be added offline. Pick an existing customer or bill as walk-in.");
+                      return;
+                    }
+                    setError(null);
+                    setAddingCustomer(true);
+                  }}
                   className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[var(--color-brand-600)] hover:text-[var(--color-brand-700)]"
                 >
                   <UserPlus className="size-4" /> Add new customer
@@ -790,6 +858,40 @@ export function PosTerminal({
               </Button>
               <Button className="flex-1" onClick={reset}>
                 New invoice
+              </Button>
+            </div>
+          </Card>
+        </div>
+      )}
+
+      {/* offline sale saved */}
+      {offlineSaved && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/30 p-4">
+          <Card className="w-full max-w-sm p-6 text-center">
+            <div className="mx-auto grid size-14 place-items-center rounded-full bg-[var(--color-warning-soft)] text-[var(--color-warning)]">
+              <CloudOff className="size-7" strokeWidth={2.5} />
+            </div>
+            <h3 className="mt-4 text-lg font-semibold tracking-tight text-[var(--color-ink)]">
+              Sale saved offline
+            </h3>
+            <p className="mt-1 text-sm text-[var(--color-ink-soft)]">
+              {pkr(offlineTotal)} · it will sync and get its invoice number when
+              you’re back online.
+            </p>
+            <p className="mt-3 rounded-lg bg-[#fafbfc] px-3 py-2 text-[12px] text-[var(--color-ink-faint)]">
+              Keep the app open until the connection returns. The branded receipt
+              and WhatsApp send become available after it syncs.
+            </p>
+            <div className="mt-4 flex gap-2">
+              <Button
+                variant="secondary"
+                className="flex-1"
+                onClick={() => setOfflineSaved(false)}
+              >
+                Dismiss
+              </Button>
+              <Button className="flex-1" onClick={reset}>
+                New sale
               </Button>
             </div>
           </Card>
