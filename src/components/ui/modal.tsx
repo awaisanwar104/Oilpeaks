@@ -35,8 +35,9 @@ export function Modal({
   if (!open) return null;
 
   return (
-    // Bottom sheet on mobile, centered dialog on sm+.
-    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4">
+    // Bottom sheet on mobile, top-aligned dialog on sm+ (so a tall dialog's
+    // header/search never gets pushed above the top of a short window).
+    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-start sm:p-4">
       <div
         className="backdrop-in absolute inset-0 bg-black/30 backdrop-blur-[1px]"
         onClick={onClose}
