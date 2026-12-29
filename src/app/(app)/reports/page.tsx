@@ -18,7 +18,14 @@ import { Card } from "@/components/ui/card";
 import { Stat } from "@/components/ui/stat";
 import { RestoreBackup } from "@/components/settings/restore-backup";
 import { getReportSummary } from "@/db/queries";
+import { listBackups } from "@/lib/auto-backup";
 import { pkr, num } from "@/lib/utils";
+
+function fmtWhen(d: Date) {
+  return d.toLocaleString("en-GB", {
+    day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit",
+  });
+}
 
 export const instant = false;
 
@@ -72,7 +79,10 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const activePreset = sp.from || sp.to ? "custom" : sp.preset || "month";
   const range = sp.from || sp.to ? { from: sp.from, to: sp.to } : presetRange(sp.preset);
 
-  const s = await getReportSummary({ from: range.from, to: range.to });
+  const [s, storedBackups] = await Promise.all([
+    getReportSummary({ from: range.from, to: range.to }),
+    listBackups(),
+  ]);
 
   const rangeLabel =
     range.from && range.to
@@ -203,6 +213,44 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         >
           <DatabaseBackup className="size-4" /> Download full backup
         </a>
+        {/* Automatic snapshots */}
+        <div className="mt-5 border-t border-[var(--color-line)] pt-4">
+          <h4 className="text-[13px] font-semibold text-[var(--color-ink)]">Automatic backups</h4>
+          <p className="mt-0.5 text-[12px] text-[var(--color-ink-soft)]">
+            Oilpeaks snapshots your data automatically about once a day when you open the app, and keeps the last
+            few. Download any of them as a safety net.
+          </p>
+          {storedBackups.length === 0 ? (
+            <p className="mt-3 text-[12px] text-[var(--color-ink-faint)]">
+              No automatic backup yet — one is taken the next time the app is opened.
+            </p>
+          ) : (
+            <div className="mt-3 divide-y divide-[var(--color-line)] overflow-hidden rounded-lg border border-[var(--color-line)]">
+              {storedBackups.map((b) => (
+                <div key={b.id} className="flex items-center justify-between gap-3 bg-white px-3.5 py-2.5">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="text-[13px] font-medium text-[var(--color-ink)]">{fmtWhen(b.createdAt)}</span>
+                      <span className="rounded-full bg-[#f1f3f6] px-2 py-0.5 text-[10px] font-medium text-[var(--color-ink-faint)]">
+                        {b.kind === "manual" ? "manual" : "auto"}
+                      </span>
+                    </div>
+                    <div className="mt-0.5 truncate text-[11px] text-[var(--color-ink-faint)]">
+                      {num(b.counts.invoices ?? 0)} sales · {num(b.counts.customers ?? 0)} customers · {num(b.counts.products ?? 0)} products
+                    </div>
+                  </div>
+                  <a
+                    href={`/api/export/backup/stored/${b.id}`}
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[var(--color-line)] px-3 py-1.5 text-[12px] font-medium text-[var(--color-ink)] hover:bg-[#fafbfc]"
+                  >
+                    <Download className="size-3.5" /> Download
+                  </a>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
         <p className="mt-3 text-[12px] text-[var(--color-ink-faint)]">
           Tip: your database (Neon) also keeps automatic recovery for a short window. For a longer safety net,
           upgrade the Neon plan for extended point-in-time restore.

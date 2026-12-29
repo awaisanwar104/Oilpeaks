@@ -5,6 +5,8 @@ import { LowStockWatch } from "@/components/dashboard/low-stock-watch";
 import { KhataPayments } from "@/components/dashboard/khata-payments";
 import { connection } from "next/server";
 import { getDashboard } from "@/db/queries";
+import { requireShopId } from "@/lib/auth";
+import { maybeAutoBackup } from "@/lib/auto-backup";
 import type { ScheduleRow } from "@/lib/mock-data";
 
 export const instant = false;
@@ -21,6 +23,13 @@ function fmtDate(d: Date | null) {
 export default async function DashboardPage() {
   await connection();
   const data = await getDashboard();
+  // Lazy daily snapshot: takes an automatic backup at most once a day when the
+  // shop opens the app. Best-effort; its own failures never surface here.
+  try {
+    await maybeAutoBackup(await requireShopId());
+  } catch {
+    /* ignore */
+  }
   const now = Date.now();
   const weekAhead = now + 7 * 86400_000;
   const monthAgo = now - 30 * 86400_000;
