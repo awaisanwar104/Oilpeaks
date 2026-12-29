@@ -1,15 +1,17 @@
 import "server-only";
 import { randomUUID } from "crypto";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, lt } from "drizzle-orm";
 import { db } from "@/db";
-import { backups } from "@/db/schema";
+import { auditLog, authAttempts, backups, emailOtps } from "@/db/schema";
 import { requireShopId } from "@/lib/auth";
 import { buildBackup } from "./backup-data";
 
 // A fresh automatic snapshot is taken at most once per ~day. 20h (not 24) so a
 // shop that opens the app every morning always gets a daily restore point.
 const INTERVAL_MS = 20 * 60 * 60 * 1000;
-const KEEP = 5; // retain the last 5 automatic snapshots per shop
+const KEEP = 1; // retain only the latest automatic snapshot per shop (storage-lean)
+const AUDIT_KEEP_MS = 14 * 24 * 60 * 60 * 1000; // activity log retention: 14 days
+const AUTH_ATTEMPTS_KEEP_MS = 24 * 60 * 60 * 1000; // rate-limit rows: 1 day
 
 /**
  * Take an automatic snapshot if the last one is stale. Called on a normal page
@@ -46,9 +48,27 @@ export async function maybeAutoBackup(shopId: string): Promise<void> {
     if (stale.length) {
       await db.delete(backups).where(inArray(backups.id, stale.map((s) => s.id)));
     }
+
+    // Light housekeeping, piggybacked on the ~daily maintenance pass so it
+    // needs no cron. Keeps free-tier storage lean.
+    await pruneHousekeeping(shopId);
   } catch {
     /* best-effort — never block the page on a backup */
   }
+}
+
+/** Trim data that grows without bound: old activity-log rows for this shop,
+ *  and globally expired one-time codes and stale rate-limit rows. */
+async function pruneHousekeeping(shopId: string): Promise<void> {
+  const now = Date.now();
+  // Activity log: keep ~14 days per shop.
+  await db
+    .delete(auditLog)
+    .where(and(eq(auditLog.shopId, shopId), lt(auditLog.createdAt, new Date(now - AUDIT_KEEP_MS))));
+  // Expired one-time codes (global — tiny, safe to sweep).
+  await db.delete(emailOtps).where(lt(emailOtps.expiresAt, new Date(now)));
+  // Stale rate-limit rows (global).
+  await db.delete(authAttempts).where(lt(authAttempts.createdAt, new Date(now - AUTH_ATTEMPTS_KEEP_MS)));
 }
 
 export type BackupListItem = {
