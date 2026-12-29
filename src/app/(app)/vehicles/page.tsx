@@ -7,8 +7,13 @@ import { pkr, num } from "@/lib/utils";
 
 export const instant = false;
 
-export default async function VehiclesPage() {
+export default async function VehiclesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string }>;
+}) {
   await connection();
+  const { q } = await searchParams;
   const rows = await getKhataCustomers();
 
   const totalKhata = rows.reduce((s, r) => s + r.khataBalance, 0);
@@ -22,7 +27,7 @@ export default async function VehiclesPage() {
         <Stat icon={Users} label="Customers" value={num(rows.length)} sub="Active customers" />
       </div>
 
-      <VehiclesManager rows={rows} />
+      <VehiclesManager rows={rows} initialQuery={q ?? ""} />
     </div>
   );
 }
