@@ -48,6 +48,7 @@ export default async function PosPage() {
       customers={customers}
       shopName={shop?.name ?? "Oilpeaks"}
       shopPhone={shop?.phone ?? ""}
+      taxPercent={shop?.taxPercent ?? 0}
     />
   );
 }

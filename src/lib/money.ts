@@ -12,11 +12,14 @@ export type InvoiceMathInput = {
   discount: number;
   paymentType: "cash" | "khata";
   amountReceived: number;
+  /** Sales-tax / GST percent applied on (subtotal − discount). Default 0. */
+  taxPercent?: number;
 };
 
 export type InvoiceMath = {
   subtotal: number;
   discount: number;
+  tax: number;
   total: number;
   received: number;
   remaining: number;
@@ -26,14 +29,19 @@ export type InvoiceMath = {
 export function computeInvoice(input: InvoiceMathInput): InvoiceMath {
   const subtotal = input.items.reduce((s, i) => s + i.price * i.quantity, 0);
   const discount = Math.max(0, input.discount || 0);
-  const total = Math.max(0, subtotal - discount);
+  const base = Math.max(0, subtotal - discount);
+  // Tax on the discounted base, rounded to the nearest rupee (PKR has no paisa
+  // in practice). Default 0 means nothing changes for shops that don't charge it.
+  const taxPercent = Math.max(0, input.taxPercent || 0);
+  const tax = Math.round((base * taxPercent) / 100);
+  const total = base + tax;
   // Cash is paid in full; khata can be part-paid, never more than the total.
   const received =
     input.paymentType === "khata"
       ? Math.max(0, Math.min(input.amountReceived || 0, total))
       : total;
   const remaining = Math.max(0, total - received);
-  return { subtotal, discount, total, received, remaining };
+  return { subtotal, discount, tax, total, received, remaining };
 }
 
 /**

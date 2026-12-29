@@ -24,6 +24,10 @@ export const shops = pgTable("shops", {
   ntn: text("ntn"),
   logoUrl: text("logo_url"),
   bayCount: integer("bay_count").notNull().default(3),
+  // Sales tax / GST percent applied to invoices (0 = none). Footer text printed
+  // at the bottom of every receipt (warranty, thank-you, terms…).
+  taxPercent: doublePrecision("tax_percent").notNull().default(0),
+  receiptFooter: text("receipt_footer"),
   messagingCredits: doublePrecision("messaging_credits").notNull().default(0),
   // Platform fields, managed by the super-admin (not the shop):
   status: text("status").notNull().default("active"), // active | suspended
@@ -127,6 +131,7 @@ export const invoices = pgTable("invoices", {
   customerName: text("customer_name"),
   subtotal: doublePrecision("subtotal").notNull(),
   discount: doublePrecision("discount").notNull().default(0),
+  tax: doublePrecision("tax").notNull().default(0),
   total: doublePrecision("total").notNull(),
   paymentType: text("payment_type").notNull().default("cash"), // cash | khata
   amountReceived: doublePrecision("amount_received").notNull().default(0),

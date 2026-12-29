@@ -4,7 +4,7 @@ import { randomUUID } from "crypto";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
-import { invoices, invoiceItems, products, customers, vehicles } from "@/db/schema";
+import { invoices, invoiceItems, products, customers, vehicles, shops } from "@/db/schema";
 import { requireShopId, assertManager } from "@/lib/auth";
 import { recordAudit } from "@/lib/audit";
 import { log } from "@/lib/logger";
@@ -150,11 +150,19 @@ export async function createInvoice(
       }
     }
 
-    const { subtotal, discount, total, received, remaining } = computeInvoice({
+    // Tax rate comes from the shop setting, never the client — the client only
+    // displays it. Default 0 means no tax line.
+    const [shopRow] = await db
+      .select({ taxPercent: shops.taxPercent })
+      .from(shops)
+      .where(eq(shops.id, SHOP_ID));
+
+    const { subtotal, discount, tax, total, received, remaining } = computeInvoice({
       items: input.items,
       discount: input.discount,
       paymentType: input.paymentType,
       amountReceived: input.amountReceived,
+      taxPercent: shopRow?.taxPercent ?? 0,
     });
 
     const id = randomUUID();
@@ -188,6 +196,7 @@ export async function createInvoice(
         customerName: input.customerName ?? "Walk-in",
         subtotal,
         discount,
+        tax,
         total,
         paymentType: input.paymentType,
         amountReceived: received,
