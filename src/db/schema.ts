@@ -267,6 +267,19 @@ export const announcements = pgTable("announcements", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index("announcements_active_idx").on(t.active, t.createdAt)]);
 
+// Stored full-data snapshots (automatic daily + manual), kept so the owner can
+// roll back to a recent point without having downloaded a file. payload is the
+// JSON produced by buildBackup(); only the last few per shop are retained.
+export const backups = pgTable("backups", {
+  id: text("id").primaryKey(),
+  shopId: text("shop_id").notNull().references(() => shops.id),
+  kind: text("kind").notNull().default("auto"), // auto | manual
+  payload: text("payload").notNull(),
+  summary: text("summary"), // JSON string of row counts, for quick display
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("backups_shop_idx").on(t.shopId, t.createdAt)]);
+export type Backup = typeof backups.$inferSelect;
+
 // Append-only activity log: who did which important action, and when.
 export const auditLog = pgTable("audit_log", {
   id: text("id").primaryKey(),

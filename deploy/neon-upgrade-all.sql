@@ -216,3 +216,14 @@ ALTER TABLE "invoice_items" ADD COLUMN IF NOT EXISTS "unit_cost" double precisio
 ALTER TABLE "shops" ADD COLUMN IF NOT EXISTS "tax_percent" double precision NOT NULL DEFAULT 0;
 ALTER TABLE "shops" ADD COLUMN IF NOT EXISTS "receipt_footer" text;
 ALTER TABLE "invoices" ADD COLUMN IF NOT EXISTS "tax" double precision NOT NULL DEFAULT 0;
+
+-- ── Stored data snapshots (automatic daily + manual restore points) ────────
+CREATE TABLE IF NOT EXISTS "backups" (
+  "id" text PRIMARY KEY NOT NULL,
+  "shop_id" text NOT NULL,
+  "kind" text NOT NULL DEFAULT 'auto',
+  "payload" text NOT NULL,
+  "summary" text,
+  "created_at" timestamptz DEFAULT now() NOT NULL
+);
+CREATE INDEX IF NOT EXISTS "backups_shop_idx" ON "backups" ("shop_id", "created_at");
