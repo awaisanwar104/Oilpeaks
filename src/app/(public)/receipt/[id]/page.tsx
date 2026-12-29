@@ -5,7 +5,7 @@ import { LayoutDashboard } from "lucide-react";
 import { getReceipt } from "@/db/queries";
 import { ensureSchema } from "@/db/ensure-schema";
 import { getSession } from "@/lib/auth";
-import { pkr } from "@/lib/utils";
+import { pkr, num } from "@/lib/utils";
 import { PrintButton } from "./print-button";
 
 export const instant = false;
@@ -121,6 +121,12 @@ export default async function ReceiptPage({
           <div className="mt-4 space-y-1.5 text-sm">
             <Line label="Subtotal" value={pkr(invoice.subtotal)} />
             {invoice.discount > 0 && <Line label="Discount" value={`- ${pkr(invoice.discount)}`} />}
+            {invoice.tax > 0 && (
+              <Line
+                label={shop?.taxPercent ? `Tax / GST (${num(shop.taxPercent)}%)` : "Tax / GST"}
+                value={pkr(invoice.tax)}
+              />
+            )}
             <div className="flex items-center justify-between border-t border-[var(--color-line)] pt-2 text-base font-bold text-[var(--color-ink)]">
               <span>Total</span>
               <span className="tnum">{pkr(invoice.total)}</span>
@@ -136,9 +142,15 @@ export default async function ReceiptPage({
 
           <div className="my-4 border-t border-dashed border-[var(--color-line)]" />
 
-          <p className="text-center text-xs text-[var(--color-ink-soft)]">
-            Thank you for your business!
-          </p>
+          {shop?.receiptFooter ? (
+            <p className="whitespace-pre-line text-center text-xs text-[var(--color-ink-soft)]">
+              {shop.receiptFooter}
+            </p>
+          ) : (
+            <p className="text-center text-xs text-[var(--color-ink-soft)]">
+              Thank you for your business!
+            </p>
+          )}
           <p className="mt-3 text-center text-[11px] text-[var(--color-ink-faint)]">
             Powered by <span className="font-semibold text-[var(--color-brand-600)]">Oilpeaks</span>
           </p>

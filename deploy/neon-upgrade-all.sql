@@ -211,3 +211,8 @@ CREATE INDEX IF NOT EXISTS "announcements_active_idx" ON "announcements" ("activ
 
 -- ── Cost snapshot on invoice items (exact historical profit) ──────────────
 ALTER TABLE "invoice_items" ADD COLUMN IF NOT EXISTS "unit_cost" double precision NOT NULL DEFAULT 0;
+
+-- ── Sales tax / GST + receipt footer ──────────────────────────────────────
+ALTER TABLE "shops" ADD COLUMN IF NOT EXISTS "tax_percent" double precision NOT NULL DEFAULT 0;
+ALTER TABLE "shops" ADD COLUMN IF NOT EXISTS "receipt_footer" text;
+ALTER TABLE "invoices" ADD COLUMN IF NOT EXISTS "tax" double precision NOT NULL DEFAULT 0;

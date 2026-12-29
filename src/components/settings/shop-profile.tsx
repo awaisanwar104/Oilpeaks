@@ -2,11 +2,11 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Store, Phone, User, Pencil, MapPin, Hash, ImageIcon, Upload, Trash2, LayoutGrid } from "lucide-react";
+import { Store, Phone, User, Pencil, MapPin, Hash, ImageIcon, Upload, Trash2, LayoutGrid, Percent, MessageSquareText } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
-import { Field, Input } from "@/components/ui/field";
+import { Field, Input, Textarea } from "@/components/ui/field";
 import type { Shop } from "@/db/schema";
 import { updateShop } from "@/app/(app)/settings/actions";
 
@@ -95,6 +95,8 @@ export function ShopProfile({ shop }: { shop: Shop | undefined }) {
         <Row icon={MapPin} label="Address" value={shop?.address ?? "—"} />
         <Row icon={Hash} label="NTN / Tax no." value={shop?.ntn ?? "—"} />
         <Row icon={LayoutGrid} label="Service bays" value={shop?.bayCount ?? 3} />
+        <Row icon={Percent} label="Sales tax / GST" value={shop?.taxPercent ? `${shop.taxPercent}%` : "Off"} />
+        <Row icon={MessageSquareText} label="Receipt footer" value={shop?.receiptFooter ?? "Default"} />
         <Row icon={User} label="Signed in as" value="Manager" />
       </div>
 
@@ -125,6 +127,8 @@ export function ShopProfile({ shop }: { shop: Shop | undefined }) {
                 ntn: String(fd.get("ntn") || "") || null,
                 logoUrl: logo, // undefined keeps existing; "" clears; string sets
                 bayCount: Number(fd.get("bayCount") || 3),
+                taxPercent: Number(fd.get("taxPercent") || 0),
+                receiptFooter: String(fd.get("receiptFooter") || "") || null,
               });
               if (!r.ok) setError(r.error ?? "Failed");
               else { setOpen(false); router.refresh(); }
@@ -173,15 +177,40 @@ export function ShopProfile({ shop }: { shop: Shop | undefined }) {
           <Field label="NTN / Tax number (optional)">
             <Input name="ntn" defaultValue={shop?.ntn ?? ""} placeholder="e.g. 1234567-8" />
           </Field>
-          <Field label="Number of service bays">
-            <Input
-              name="bayCount"
-              type="number"
-              min={1}
-              max={12}
-              defaultValue={String(shop?.bayCount ?? 3)}
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Number of service bays">
+              <Input
+                name="bayCount"
+                type="number"
+                min={1}
+                max={12}
+                defaultValue={String(shop?.bayCount ?? 3)}
+              />
+            </Field>
+            <Field label="Sales tax / GST %">
+              <Input
+                name="taxPercent"
+                type="number"
+                min={0}
+                max={100}
+                step="0.5"
+                placeholder="0"
+                defaultValue={shop?.taxPercent ? String(shop.taxPercent) : ""}
+              />
+            </Field>
+          </div>
+          <Field label="Receipt footer (prints at the bottom of every receipt)">
+            <Textarea
+              name="receiptFooter"
+              rows={2}
+              maxLength={300}
+              placeholder="e.g. Thank you! Parts warranty: 3 months. No returns on oil."
+              defaultValue={shop?.receiptFooter ?? ""}
             />
           </Field>
+          <p className="-mt-1 text-[11px] text-[var(--color-ink-faint)]">
+            Set tax to 0 to hide the tax line. Leave the footer blank to show the default &ldquo;Thank you&rdquo; line.
+          </p>
           {error && <p className="text-xs font-medium text-[var(--color-danger)]">{error}</p>}
         </form>
       </Modal>

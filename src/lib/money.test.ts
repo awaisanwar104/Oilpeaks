@@ -47,6 +47,28 @@ describe("computeInvoice", () => {
       }
     }
   });
+
+  it("no tax by default", () => {
+    const r = computeInvoice({ items, discount: 0, paymentType: "cash", amountReceived: 0 });
+    expect(r.tax).toBe(0);
+    expect(r.total).toBe(3800);
+  });
+
+  it("applies tax on the discounted base and adds it to the total", () => {
+    // base = 3800 - 800 = 3000; tax @ 17% = 510; total = 3510
+    const r = computeInvoice({ items, discount: 800, paymentType: "cash", amountReceived: 0, taxPercent: 17 });
+    expect(r.tax).toBe(510);
+    expect(r.total).toBe(3510);
+    expect(r.received).toBe(3510); // cash pays the tax-inclusive total
+  });
+
+  it("tax rounds to the nearest rupee and still reconciles", () => {
+    // base 3800; 5% = 190 exactly, but test a rounding case: 3% of 3800 = 114
+    const r = computeInvoice({ items, discount: 0, paymentType: "khata", amountReceived: 1000, taxPercent: 3 });
+    expect(r.tax).toBe(114);
+    expect(r.total).toBe(3914);
+    expect(r.received + r.remaining).toBe(r.total);
+  });
 });
 
 describe("isInvoicePaid", () => {

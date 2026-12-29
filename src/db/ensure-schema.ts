@@ -201,6 +201,9 @@ const STATEMENTS: string[] = [
   `CREATE INDEX IF NOT EXISTS "customers_shop_idx" ON "customers" ("shop_id")`,
   `CREATE INDEX IF NOT EXISTS "expenses_shop_idx" ON "expenses" ("shop_id")`,
   `ALTER TABLE "invoice_items" ADD COLUMN IF NOT EXISTS "unit_cost" double precision NOT NULL DEFAULT 0`,
+  `ALTER TABLE "shops" ADD COLUMN IF NOT EXISTS "tax_percent" double precision NOT NULL DEFAULT 0`,
+  `ALTER TABLE "shops" ADD COLUMN IF NOT EXISTS "receipt_footer" text`,
+  `ALTER TABLE "invoices" ADD COLUMN IF NOT EXISTS "tax" double precision NOT NULL DEFAULT 0`,
   `CREATE INDEX IF NOT EXISTS "invoice_items_invoice_idx" ON "invoice_items" ("invoice_id")`,
   `CREATE INDEX IF NOT EXISTS "invoice_items_product_idx" ON "invoice_items" ("product_id")`,
   `CREATE INDEX IF NOT EXISTS "invoices_shop_idx" ON "invoices" ("shop_id")`,
@@ -235,6 +238,8 @@ async function run(): Promise<void> {
     await db.execute(sql`select 1 from "shop_payments" limit 0`);
     await db.execute(sql`select 1 from "announcements" limit 0`);
     await db.execute(sql`select "unit_cost" from "invoice_items" limit 0`);
+    await db.execute(sql`select "tax_percent", "receipt_footer" from "shops" limit 0`);
+    await db.execute(sql`select "tax" from "invoices" limit 0`);
     schemaCurrent = true;
   } catch {
     // Column missing (or table empty of these columns) -> apply the upgrade.

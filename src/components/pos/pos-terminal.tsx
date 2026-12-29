@@ -75,11 +75,13 @@ export function PosTerminal({
   customers,
   shopName,
   shopPhone,
+  taxPercent = 0,
 }: {
   catalog: CatalogItem[];
   customers: PosCustomer[];
   shopName: string;
   shopPhone: string;
+  taxPercent?: number;
 }) {
   const [custList, setCustList] = useState<PosCustomer[]>(customers);
   useEffect(() => setCustList(customers), [customers]);
@@ -132,6 +134,7 @@ export function PosTerminal({
       "",
       `Subtotal: ${pkr(subtotal)}`,
       discount > 0 ? `Discount: -${pkr(discount)}` : "",
+      tax > 0 ? `Tax/GST (${num(taxPercent)}%): ${pkr(tax)}` : "",
       `*Total: ${pkr(total)}*`,
       payment === "khata" ? `Received: ${pkr(recNum)}` : "",
       payment === "khata" && remaining > 0 ? `Balance (Khata): ${pkr(remaining)}` : "",
@@ -184,8 +187,10 @@ export function PosTerminal({
   }, [custList, custQuery]);
 
   const subtotal = cart.reduce((s, l) => s + l.item.price * l.qty, 0);
+  const taxBase = Math.max(0, subtotal - discount);
+  const tax = Math.round((taxBase * Math.max(0, taxPercent)) / 100);
   const itemCount = cart.reduce((s, l) => s + l.qty, 0);
-  const total = Math.max(0, subtotal - discount);
+  const total = taxBase + tax;
   const recNum = received === "" ? total : Number(received);
   const remaining = payment === "khata" ? Math.max(0, total - recNum) : 0;
 
@@ -434,6 +439,16 @@ export function PosTerminal({
             />
           </div>
         </div>
+        {taxPercent > 0 && (
+          <div className="mt-2 flex items-center justify-between text-sm">
+            <span className="text-[var(--color-ink-soft)]">
+              Tax / GST ({num(taxPercent)}%)
+            </span>
+            <span className="font-medium tnum text-[var(--color-ink)]">
+              {pkr(tax)}
+            </span>
+          </div>
+        )}
         <div className="mt-3 flex items-center justify-between border-t border-dashed border-[var(--color-line)] pt-3">
           <span className="text-sm font-semibold text-[var(--color-ink)]">
             Total
