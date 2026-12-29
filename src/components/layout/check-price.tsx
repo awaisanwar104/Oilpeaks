@@ -92,8 +92,7 @@ export function CheckPrice() {
           </div>
         }
       >
-        {/* Search (pinned so it stays reachable as the estimate grows) */}
-        <div className="sticky top-0 z-20 -mx-5 -mt-4 bg-[var(--color-surface)] px-5 pb-2 pt-4">
+        {/* Search */}
         <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--color-ink-faint)]" />
           <input
@@ -153,7 +152,6 @@ export function CheckPrice() {
             </div>
           )}
         </div>
-        </div>
 
         {/* Estimate table */}
         <div className="mt-4 overflow-hidden rounded-xl border border-[var(--color-line)]">
@@ -172,7 +170,7 @@ export function CheckPrice() {
               </p>
             </div>
           ) : (
-            <ul className="divide-y divide-[var(--color-line)]">
+            <ul className="max-h-[40vh] divide-y divide-[var(--color-line)] overflow-y-auto">
               {lines.map((l) => (
                 <li
                   key={l.id}
