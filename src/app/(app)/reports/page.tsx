@@ -217,8 +217,8 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         <div className="mt-5 border-t border-[var(--color-line)] pt-4">
           <h4 className="text-[13px] font-semibold text-[var(--color-ink)]">Automatic backups</h4>
           <p className="mt-0.5 text-[12px] text-[var(--color-ink-soft)]">
-            Oilpeaks snapshots your data automatically about once a day when you open the app, and keeps the last
-            few. Download any of them as a safety net.
+            Oilpeaks keeps one automatic snapshot of your data, refreshed about once a day when you open the app.
+            Download it as a safety net — and take your own full backup regularly.
           </p>
           {storedBackups.length === 0 ? (
             <p className="mt-3 text-[12px] text-[var(--color-ink-faint)]">
