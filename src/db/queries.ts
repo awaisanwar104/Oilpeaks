@@ -409,9 +409,10 @@ export async function getBrands() {
 }
 
 /** Profit for a period: revenue (sales, voided excluded) minus cost of goods
- *  sold (sold items × each product's cost; services cost 0) minus expenses.
- *  COGS uses the product's CURRENT cost — invoice items don't snapshot cost —
- *  so it's an estimate when a product's cost has changed since the sale. */
+ *  sold (sold items × cost; services cost 0) minus expenses.
+ *  COGS uses the cost snapshotted on the invoice item at sale time, falling
+ *  back to the product's current cost for items sold before snapshots existed
+ *  (unit_cost = 0), so historical profit stays exact going forward. */
 export async function getProfitSummary(filters: InvoiceFilters = {}) {
   const SHOP_ID = await requireShopId();
   const fromD = filters.from ? new Date(`${filters.from}T00:00:00`) : null;
@@ -425,7 +426,7 @@ export async function getProfitSummary(filters: InvoiceFilters = {}) {
     invoiceTotals(filters),
     db
       .select({
-        cogs: sql<number>`coalesce(sum(${invoiceItems.quantity} * coalesce(${products.cost}, 0)), 0)`,
+        cogs: sql<number>`coalesce(sum(${invoiceItems.quantity} * coalesce(nullif(${invoiceItems.unitCost}, 0), ${products.cost}, 0)), 0)`,
       })
       .from(invoiceItems)
       .innerJoin(invoices, eq(invoiceItems.invoiceId, invoices.id))
