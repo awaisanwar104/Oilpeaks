@@ -3,8 +3,9 @@
 import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Menu, Search, Tag, Plus, ChevronDown, LogOut } from "lucide-react";
+import { Menu, Search, Plus, ChevronDown, LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { CheckPrice } from "./check-price";
 import { logout } from "@/app/(site)/auth-actions";
 
 function initials(name: string) {
@@ -72,10 +73,7 @@ export function Topbar({
       </form>
 
       <div className="ml-auto flex items-center gap-2">
-        <Button variant="secondary" size="md" className="hidden sm:inline-flex">
-          <Tag className="size-4" />
-          Check Price
-        </Button>
+        <CheckPrice />
         <Link href="/pos">
           <Button size="md">
             <Plus className="size-4" strokeWidth={2.5} />
