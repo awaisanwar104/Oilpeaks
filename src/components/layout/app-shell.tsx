@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { ShieldCheck } from "lucide-react";
 import { Sidebar } from "./sidebar";
 import { Topbar } from "./topbar";
+import { BottomNav } from "./bottom-nav";
 import { AnnouncementsBanner } from "./announcements-banner";
 import { NAV_ITEMS } from "@/lib/nav";
 import { canAccess, type Role } from "@/lib/roles";
@@ -85,11 +86,14 @@ export function AppShell({
           </div>
         )}
         <main className="flex-1 overflow-y-auto">
-          <div className="mx-auto max-w-[1400px] px-4 py-5 sm:px-6 sm:py-6">
+          <div className="mx-auto max-w-[1400px] px-4 py-5 pb-[calc(var(--bottom-nav-h)+env(safe-area-inset-bottom)+1rem)] sm:px-6 sm:py-6 lg:pb-6">
             {children}
           </div>
         </main>
       </div>
+
+      {/* Mobile bottom tab bar */}
+      <BottomNav role={role} onMore={() => setMobileOpen(true)} />
     </div>
   );
 }
